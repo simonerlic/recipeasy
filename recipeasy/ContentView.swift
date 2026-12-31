@@ -186,6 +186,9 @@ struct ContentView: View {
                 showingImportModal = newValue
             }
             .whatsNewSheet()
+            .onAppear {
+                SampleRecipeSeeder.seedIfNeeded(in: modelContext)
+            }
         }
     }
     

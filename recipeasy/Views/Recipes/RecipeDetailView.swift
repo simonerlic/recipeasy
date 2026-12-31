@@ -63,6 +63,7 @@ struct RecipeDetailView: View {
     @State private var showingEditSheet = false
     @State private var isShowingShareSheet = false
     @State private var shareItems: [Any] = []
+    @State private var showingCookMode = false
     
     private var uniqueIngredients: [Ingredient] {
         Array(Set(recipe.ingredients))
@@ -116,6 +117,18 @@ struct RecipeDetailView: View {
                     }
                     
                     if !recipe.steps.isEmpty {
+                        Button {
+                            showingCookMode = true
+                        } label: {
+                            Label("Start Cooking", systemImage: "flame.fill")
+                                .font(.headline)
+                                .frame(maxWidth: .infinity)
+                                .padding(.vertical, 12)
+                                .background(Color.blue)
+                                .foregroundStyle(.white)
+                                .clipShape(RoundedRectangle(cornerRadius: 12))
+                        }
+
                         SectionHeader(title: "Steps") {
                             if recipe.steps.contains(where: { $0.isCompleted }) {
                                 Button(action: resetSteps) {
@@ -170,6 +183,9 @@ struct RecipeDetailView: View {
         .sheet(isPresented: $isShowingShareSheet) {
             ShareView(recipe: recipe)
                 .presentationDragIndicator(.visible)
+        }
+        .fullScreenCover(isPresented: $showingCookMode) {
+            CookModeView(recipe: recipe)
         }
     }
     
