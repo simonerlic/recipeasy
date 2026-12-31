@@ -63,6 +63,7 @@ struct RecipeDetailView: View {
     @State private var showingEditSheet = false
     @State private var isShowingShareSheet = false
     @State private var shareItems: [Any] = []
+    @State private var selectedServings: Int = RecipeScaler.defaultServings
     
     private var uniqueIngredients: [Ingredient] {
         Array(Set(recipe.ingredients))
@@ -103,6 +104,11 @@ struct RecipeDetailView: View {
                             .padding(.top, -16)
                     }
                     .padding(.top, recipe.imageData == nil ? -8 : 0)
+
+                    ServingsScalerView(
+                        baseServings: recipe.servings,
+                        selectedServings: $selectedServings
+                    )
                     
                     if !recipe.recipeDescription.isEmpty {
                         Text(recipe.recipeDescription)
@@ -112,7 +118,11 @@ struct RecipeDetailView: View {
                     
                     if !recipe.ingredients.isEmpty {
                         SectionHeader(title: "Ingredients")
-                        IngredientsView(ingredients: uniqueIngredients)
+                        IngredientsView(
+                            ingredients: uniqueIngredients,
+                            baseServings: recipe.servings,
+                            selectedServings: selectedServings
+                        )
                     }
                     
                     if !recipe.steps.isEmpty {
@@ -171,6 +181,12 @@ struct RecipeDetailView: View {
             ShareView(recipe: recipe)
                 .presentationDragIndicator(.visible)
         }
+        .onAppear {
+            selectedServings = RecipeScaler.clampedServings(recipe.servings)
+        }
+        .onChange(of: recipe.servings) { _, newValue in
+            selectedServings = RecipeScaler.clampedServings(newValue)
+        }
     }
     
     private func resetSteps() {
@@ -203,11 +219,16 @@ struct RecipeDetailView: View {
             <body>
                 <h1>\(recipe.name)</h1>
                 <p>\(recipe.recipeDescription)</p>
-                <p class="meta">Time: \(recipe.cookingTimeMinutes) minutes • Difficulty: \(recipe.difficulty.rawValue)</p>
+                <p class="meta">Time: \(recipe.cookingTimeMinutes) minutes • Difficulty: \(recipe.difficulty.rawValue) • Serves \(selectedServings)</p>
                 
                 <h2>Ingredients</h2>
                 \(recipe.ingredients.map { ingredient in
-                    let amount = formatAmount(ingredient.amount)
+                    let amount = RecipeScaler.displayAmount(
+                        ingredient.amount,
+                        unit: ingredient.unit,
+                        baseServings: recipe.servings,
+                        targetServings: selectedServings
+                    )
                     let notes = ingredient.notes.map { " (\($0))" } ?? ""
                     return "<p>• \(amount) \(ingredient.unit) \(ingredient.name)\(notes)</p>"
                 }.joined())
@@ -230,14 +251,6 @@ struct RecipeDetailView: View {
         printController.printFormatter = formatter
         
         printController.present(animated: true)
-    }
-    
-    private func formatAmount(_ value: Double) -> String {
-        if value.truncatingRemainder(dividingBy: 1) == 0 {
-            return String(format: "%.0f", value)
-        }
-        return String(format: "%.2f", value)
-            .replacingOccurrences(of: #"\.?0+$"#, with: "", options: .regularExpression)
     }
 }
 
@@ -309,8 +322,64 @@ struct CardView<Content: View>: View {
     }
 }
 
+struct ServingsScalerView: View {
+    let baseServings: Int
+    @Binding var selectedServings: Int
+
+    private var isScaled: Bool {
+        selectedServings != max(baseServings, 1)
+    }
+
+    var body: some View {
+        HStack(spacing: 12) {
+            Label("Servings", systemImage: "person.2.fill")
+                .font(.subheadline.weight(.semibold))
+
+            Spacer()
+
+            Button {
+                selectedServings = RecipeScaler.clampedServings(selectedServings - 1)
+            } label: {
+                Image(systemName: "minus.circle.fill")
+                    .font(.title2)
+            }
+            .disabled(selectedServings <= RecipeScaler.minimumServings)
+            .accessibilityLabel("Decrease servings")
+
+            Text("\(selectedServings)")
+                .font(.title3.monospacedDigit().weight(.semibold))
+                .frame(minWidth: 28)
+                .accessibilityLabel("\(selectedServings) servings")
+
+            Button {
+                selectedServings = RecipeScaler.clampedServings(selectedServings + 1)
+            } label: {
+                Image(systemName: "plus.circle.fill")
+                    .font(.title2)
+            }
+            .disabled(selectedServings >= RecipeScaler.maximumServings)
+            .accessibilityLabel("Increase servings")
+
+            if isScaled {
+                Button("Reset") {
+                    selectedServings = RecipeScaler.clampedServings(baseServings)
+                }
+                .font(.subheadline.weight(.semibold))
+            }
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 10)
+        .background(Color(.secondarySystemBackground))
+        .clipShape(RoundedRectangle(cornerRadius: 12))
+        .foregroundStyle(.primary)
+        .tint(.blue)
+    }
+}
+
 struct IngredientsView: View {
     let ingredients: [Ingredient]
+    var baseServings: Int = RecipeScaler.defaultServings
+    var selectedServings: Int = RecipeScaler.defaultServings
     
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -320,7 +389,7 @@ struct IngredientsView: View {
                     Text("•")
                     VStack(alignment: .leading) {
                         Text("\(ingredient.name)")
-                        Text("\(formatAmount(ingredient.amount)) \(ingredient.unit)")
+                        Text(amountLine(for: ingredient))
                             .font(.footnote)
                         
                         Spacer()
@@ -341,13 +410,21 @@ struct IngredientsView: View {
             }
         }
     }
-    
-    private func formatAmount(_ value: Double) -> String {
-        if value.truncatingRemainder(dividingBy: 1) == 0 {
-            return String(format: "%.0f", value)
+
+    private func amountLine(for ingredient: Ingredient) -> String {
+        let amount = RecipeScaler.displayAmount(
+            ingredient.amount,
+            unit: ingredient.unit,
+            baseServings: baseServings,
+            targetServings: selectedServings
+        )
+        if !RecipeScaler.isScalable(amount: ingredient.amount) {
+            return ingredient.unit
         }
-        return String(format: "%.2f", value)
-            .replacingOccurrences(of: #"\.?0+$"#, with: "", options: .regularExpression)
+        if ingredient.unit.isEmpty {
+            return amount
+        }
+        return "\(amount) \(ingredient.unit)"
     }
 }
 
