@@ -131,6 +131,13 @@ struct ContentView: View {
                 }
                 
                 ToolbarItem(placement: .navigationBarTrailing) {
+                    Button(action: { showingGroceryList = true }) {
+                        Image(systemName: "cart")
+                    }
+                    .accessibilityLabel("Grocery List")
+                }
+
+                ToolbarItem(placement: .navigationBarTrailing) {
                     Menu {
                         Button(action: { addRecipeSheet = .manual }) {
                             Label("Manual Entry", systemImage: "square.and.pencil")
@@ -175,7 +182,7 @@ struct ContentView: View {
                 }
             }
             .sheet(isPresented: $showingGroceryList) {
-                GroceryListView()
+                GroceryListView(initialRecipes: filteredRecipes)
             }
             .sheet(isPresented: $showingImportModal) {
                 NavigationStack {

@@ -9,6 +9,8 @@ import SwiftData
 struct GroceryListView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.modelContext) private var modelContext
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    var initialRecipes: [Recipe] = []
     @State private var recipes: [Recipe] = []
     @State private var store = GroceryListStore.shared
     @State private var showingRecipePicker = false
@@ -23,11 +25,20 @@ struct GroceryListView: View {
         NavigationStack {
             Group {
                 if store.items.isEmpty {
-                    emptyState
+                    RecipeEmptyState(
+                        systemImage: "cart",
+                        title: recipes.isEmpty ? "No recipes yet" : "Your list is empty",
+                        message: recipes.isEmpty
+                            ? "Save a recipe first, then come back to build a shopping list."
+                            : "Choose one or more saved recipes and Recipeasy will merge the ingredients for you.",
+                        actionTitle: recipes.isEmpty ? nil : "Choose Recipes",
+                        action: recipes.isEmpty ? nil : { showingRecipePicker = true }
+                    )
                 } else {
                     listContent
                 }
             }
+            .background(Color(.systemGroupedBackground))
             .navigationTitle("Grocery List")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -50,7 +61,9 @@ struct GroceryListView: View {
                         .disabled(store.items.isEmpty)
                         if store.items.contains(where: \.isChecked) {
                             Button {
-                                store.clearChecked()
+                                withAnimation(reduceMotion ? nil : RecipeDesign.spring) {
+                                    store.clearChecked()
+                                }
                             } label: {
                                 Label("Clear Checked", systemImage: "checkmark.circle")
                             }
@@ -84,90 +97,90 @@ struct GroceryListView: View {
             .onAppear {
                 loadRecipes()
                 store.rebuild(from: recipes)
-                if store.selectedRecipeIDs.isEmpty {
-                    showingRecipePicker = true
-                }
+            }
+            .task {
+                loadRecipes()
+                store.rebuild(from: recipes)
             }
         }
-    }
-
-    private var emptyState: some View {
-        VStack(spacing: 16) {
-            Image(systemName: "cart")
-                .font(.system(size: 44))
-                .foregroundStyle(.secondary)
-            Text("No groceries yet")
-                .font(.title3.bold())
-            Text("Choose one or more saved recipes to build a merged shopping list.")
-                .font(.subheadline)
-                .foregroundStyle(.secondary)
-                .multilineTextAlignment(.center)
-                .padding(.horizontal, 32)
-            Button {
-                showingRecipePicker = true
-            } label: {
-                Text("Choose Recipes")
-                    .font(.headline)
-                    .padding(.horizontal, 20)
-                    .padding(.vertical, 10)
-                    .background(Color.blue)
-                    .foregroundStyle(.white)
-                    .clipShape(RoundedRectangle(cornerRadius: 12))
-            }
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
     private var listContent: some View {
-        List {
-            if !selectedRecipes.isEmpty {
-                Section("Recipes") {
-                    ForEach(selectedRecipes) { recipe in
-                        Text(recipe.name)
-                    }
-                }
-            }
-
-            Section("Items") {
-                ForEach(store.items) { item in
-                    Button {
-                        store.toggleItem(item)
-                    } label: {
-                        HStack(alignment: .top, spacing: 12) {
-                            Image(systemName: item.isChecked ? "checkmark.circle.fill" : "circle")
-                                .foregroundStyle(item.isChecked ? .green : .secondary)
-                                .font(.title3)
-                            VStack(alignment: .leading, spacing: 4) {
-                                Text(item.name)
-                                    .strikethrough(item.isChecked)
-                                    .foregroundStyle(item.isChecked ? .secondary : .primary)
-                                let quantity = GroceryListMerger.quantityText(for: item).trimmingCharacters(in: .whitespaces)
-                                if !quantity.isEmpty {
-                                    Text(quantity)
-                                        .font(.footnote)
-                                        .foregroundStyle(.secondary)
-                                }
-                                if !item.notes.isEmpty {
-                                    Text(item.notes.joined(separator: ", "))
-                                        .font(.callout)
-                                        .foregroundStyle(.secondary)
-                                }
+        ScrollView {
+            VStack(alignment: .leading, spacing: RecipeDesign.sectionSpacing) {
+                if !selectedRecipes.isEmpty {
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 8) {
+                            ForEach(selectedRecipes) { recipe in
+                                RecipeChip(title: recipe.name, tint: RecipeDesign.accent, filled: true)
                             }
-                            Spacer()
                         }
                     }
-                    .buttonStyle(.plain)
+                }
+
+                VStack(spacing: 10) {
+                    ForEach(store.items) { item in
+                        GroceryItemRow(item: item) {
+                            withAnimation(reduceMotion ? nil : RecipeDesign.spring) {
+                                store.toggleItem(item)
+                            }
+                        }
+                    }
                 }
             }
+            .padding()
         }
-        .listStyle(.insetGrouped)
     }
 
     private func loadRecipes() {
         let descriptor = FetchDescriptor<Recipe>(
             sortBy: [SortDescriptor(\.dateModified, order: .reverse)]
         )
-        recipes = (try? modelContext.fetch(descriptor)) ?? []
+        let fetched = (try? modelContext.fetch(descriptor)) ?? []
+        recipes = fetched.isEmpty ? initialRecipes : fetched
+    }
+}
+
+struct GroceryItemRow: View {
+    let item: GroceryListItem
+    let onToggle: () -> Void
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        Button(action: onToggle) {
+            HStack(alignment: .top, spacing: 12) {
+                Image(systemName: item.isChecked ? "checkmark.circle.fill" : "circle")
+                    .foregroundStyle(item.isChecked ? .green : .secondary)
+                    .font(.title3)
+                    .symbolEffect(.bounce, value: reduceMotion ? false : item.isChecked)
+
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(item.name)
+                        .font(.headline)
+                        .strikethrough(item.isChecked)
+                        .foregroundStyle(item.isChecked ? .secondary : .primary)
+                    let quantity = GroceryListMerger.quantityText(for: item).trimmingCharacters(in: .whitespaces)
+                    if !quantity.isEmpty {
+                        Text(quantity)
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                    }
+                    if !item.notes.isEmpty {
+                        Text(item.notes.joined(separator: ", "))
+                            .font(.callout)
+                            .foregroundStyle(.secondary)
+                    }
+                }
+                Spacer()
+            }
+            .padding()
+            .recipeCardSurface()
+            .opacity(item.isChecked ? 0.72 : 1)
+            .offset(y: item.isChecked && !reduceMotion ? 2 : 0)
+        }
+        .buttonStyle(.plain)
+        .sensoryFeedback(.selection, trigger: item.isChecked)
+        .accessibilityLabel("\(item.name), \(item.isChecked ? "checked" : "unchecked")")
     }
 }
 
@@ -185,35 +198,47 @@ struct GroceryRecipePickerView: View {
 
     var body: some View {
         NavigationStack {
-            List {
+            Group {
                 if recipes.isEmpty {
-                    Text("Save a recipe first to build a grocery list.")
-                        .foregroundStyle(.secondary)
+                    RecipeEmptyState(
+                        systemImage: "book.closed",
+                        title: "No recipes yet",
+                        message: "Save a recipe first to build a grocery list."
+                    )
                 } else {
-                    ForEach(recipes) { recipe in
-                        Button {
-                            if selectedIDs.contains(recipe.id) {
-                                selectedIDs.remove(recipe.id)
-                            } else {
-                                selectedIDs.insert(recipe.id)
-                            }
-                        } label: {
-                            HStack {
-                                VStack(alignment: .leading, spacing: 4) {
-                                    Text(recipe.name)
-                                        .foregroundStyle(.primary)
-                                    Text("\(recipe.ingredients.count) ingredients")
-                                        .font(.footnote)
-                                        .foregroundStyle(.secondary)
+                    ScrollView {
+                        VStack(spacing: 12) {
+                            ForEach(recipes) { recipe in
+                                Button {
+                                    if selectedIDs.contains(recipe.id) {
+                                        selectedIDs.remove(recipe.id)
+                                    } else {
+                                        selectedIDs.insert(recipe.id)
+                                    }
+                                } label: {
+                                    HStack {
+                                        VStack(alignment: .leading, spacing: 4) {
+                                            Text(recipe.name)
+                                                .font(.headline)
+                                                .foregroundStyle(.primary)
+                                            Text("\(recipe.ingredients.count) ingredients")
+                                                .font(.footnote)
+                                                .foregroundStyle(.secondary)
+                                        }
+                                        Spacer()
+                                        Image(systemName: selectedIDs.contains(recipe.id) ? "checkmark.circle.fill" : "circle")
+                                            .foregroundStyle(selectedIDs.contains(recipe.id) ? RecipeDesign.accent : .secondary)
+                                            .font(.title3)
+                                    }
+                                    .padding()
+                                    .recipeCardSurface()
                                 }
-                                Spacer()
-                                if selectedIDs.contains(recipe.id) {
-                                    Image(systemName: "checkmark")
-                                        .foregroundStyle(.blue)
-                                }
+                                .buttonStyle(.plain)
                             }
                         }
+                        .padding()
                     }
+                    .background(Color(.systemGroupedBackground))
                 }
             }
             .navigationTitle("Choose Recipes")
