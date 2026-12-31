@@ -8,10 +8,15 @@ import UIKit
 
 struct CookModeView: View {
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.colorScheme) private var colorScheme
     let recipe: Recipe
 
     @State private var currentIndex = 0
     @State private var timerController = CookTimerController()
+    @State private var showingCompletion = false
+    @State private var stepChangeCount = 0
+    @State private var timerFinishedCount = 0
 
     private var steps: [CookingStep] {
         recipe.steps.sorted { $0.orderIndex < $1.orderIndex }
@@ -24,19 +29,31 @@ struct CookModeView: View {
 
     var body: some View {
         NavigationStack {
-            VStack(spacing: 0) {
-                if let step = currentStep {
-                    stepContent(step)
-                } else {
-                    Text("This recipe has no steps yet.")
-                        .font(.title2)
-                        .foregroundStyle(.secondary)
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+            ZStack {
+                background
+
+                VStack(spacing: 0) {
+                    progressHeader
+                        .padding(.horizontal, 20)
+                        .padding(.top, 8)
+
+                    if let step = currentStep {
+                        stepContent(step)
+                    } else {
+                        RecipeEmptyState(
+                            systemImage: "frying.pan",
+                            title: "No steps yet",
+                            message: "Add a few steps to this recipe, then come back to cook."
+                        )
+                    }
+
+                    controls
                 }
 
-                controls
+                if showingCompletion {
+                    completionOverlay
+                }
             }
-            .background(Color(.systemBackground))
             .navigationTitle(recipe.name)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -45,10 +62,6 @@ struct CookModeView: View {
                         timerController.stop(cancelNotification: true)
                         dismiss()
                     }
-                }
-                ToolbarItem(placement: .principal) {
-                    Text("Step \(min(currentIndex + 1, max(steps.count, 1))) of \(max(steps.count, 1))")
-                        .font(.headline)
                 }
             }
         }
@@ -64,14 +77,46 @@ struct CookModeView: View {
         .onChange(of: currentIndex) { _, _ in
             prepareTimerForCurrentStep()
         }
-        .alert("Timer done", isPresented: Binding(
-            get: { timerController.didFinish },
-            set: { if !$0 { timerController.didFinish = false } }
-        )) {
-            Button("OK", role: .cancel) {}
-        } message: {
-            Text(currentStep?.stepDescription ?? "This step's timer finished.")
+        .onChange(of: timerController.didFinish) { _, finished in
+            if finished {
+                timerFinishedCount += 1
+            }
         }
+        .sensoryFeedback(.selection, trigger: stepChangeCount)
+        .sensoryFeedback(.success, trigger: timerFinishedCount)
+        .gesture(swipeGesture)
+    }
+
+    private var background: some View {
+        LinearGradient(
+            colors: colorScheme == .dark
+                ? [Color(.systemBackground), Color.blue.opacity(0.18)]
+                : [Color(.systemBackground), Color.blue.opacity(0.08)],
+            startPoint: .top,
+            endPoint: .bottom
+        )
+        .ignoresSafeArea()
+    }
+
+    private var progressHeader: some View {
+        VStack(spacing: 10) {
+            Text(CookModeCopy.progressLabel(stepIndex: currentIndex, totalSteps: steps.count))
+                .font(.headline)
+            HStack(spacing: 8) {
+                ForEach(steps.indices, id: \.self) { index in
+                    Capsule()
+                        .fill(index <= currentIndex ? RecipeDesign.accent : Color.gray.opacity(0.25))
+                        .frame(height: 8)
+                        .frame(maxWidth: .infinity)
+                }
+            }
+            Text(CookModeCopy.encouragement(stepIndex: currentIndex, totalSteps: steps.count))
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
+                .multilineTextAlignment(.center)
+        }
+        .padding(.bottom, 8)
+        .animation(reduceMotion ? nil : RecipeDesign.spring, value: currentIndex)
     }
 
     @ViewBuilder
@@ -86,11 +131,12 @@ struct CookModeView: View {
                         .frame(maxWidth: .infinity)
                         .frame(height: 220)
                         .clipped()
-                        .clipShape(RoundedRectangle(cornerRadius: 16))
+                        .clipShape(RoundedRectangle(cornerRadius: RecipeDesign.panelRadius))
                 }
 
                 Text(step.stepDescription)
                     .font(.largeTitle.weight(.semibold))
+                    .minimumScaleFactor(0.7)
                     .frame(maxWidth: .infinity, alignment: .leading)
 
                 if let notes = step.notes, !notes.isEmpty {
@@ -108,15 +154,35 @@ struct CookModeView: View {
     }
 
     private func timerCard(durationMinutes: Int) -> some View {
-        VStack(spacing: 16) {
-            Label("Step timer", systemImage: "timer")
+        VStack(spacing: 18) {
+            Label(timerController.didFinish ? "Time's up" : "Step timer", systemImage: timerController.didFinish ? "bell.fill" : "timer")
                 .font(.headline)
                 .frame(maxWidth: .infinity, alignment: .leading)
 
-            Text(timerController.formattedRemaining)
-                .font(.system(size: 56, weight: .bold, design: .rounded))
-                .monospacedDigit()
-                .frame(maxWidth: .infinity)
+            ZStack {
+                Circle()
+                    .stroke(Color.gray.opacity(0.18), lineWidth: 14)
+                Circle()
+                    .trim(from: 0, to: timerController.progress)
+                    .stroke(RecipeDesign.accent, style: StrokeStyle(lineWidth: 14, lineCap: .round))
+                    .rotationEffect(.degrees(-90))
+                    .animation(reduceMotion ? nil : .linear(duration: 0.25), value: timerController.progress)
+
+                VStack(spacing: 6) {
+                    Image(systemName: timerController.isRunning ? "flame.fill" : "frying.pan")
+                        .font(.title)
+                        .foregroundStyle(timerController.isRunning ? .orange : RecipeDesign.accent)
+                        .symbolEffect(.pulse, isActive: timerController.isRunning && !reduceMotion)
+                    Text(timerController.formattedRemaining)
+                        .font(.system(.largeTitle, design: .rounded).weight(.bold))
+                        .monospacedDigit()
+                        .minimumScaleFactor(0.6)
+                        .contentTransition(reduceMotion ? .identity : .numericText())
+                }
+            }
+            .frame(width: 220, height: 220)
+            .frame(maxWidth: .infinity)
+            .accessibilityLabel("Timer \(timerController.formattedRemaining)")
 
             HStack(spacing: 12) {
                 Button(timerController.isRunning ? "Pause" : "Start") {
@@ -127,47 +193,102 @@ struct CookModeView: View {
                     }
                 }
                 .buttonStyle(.borderedProminent)
-                .tint(.blue)
+                .tint(RecipeDesign.accent)
+                .controlSize(.large)
 
                 Button("Reset") {
                     timerController.reset(durationMinutes: durationMinutes)
                 }
                 .buttonStyle(.bordered)
+                .controlSize(.large)
             }
         }
         .padding()
-        .background(Color(.secondarySystemBackground))
-        .clipShape(RoundedRectangle(cornerRadius: 16))
+        .recipeCardSurface()
     }
 
     private var controls: some View {
         HStack(spacing: 12) {
             Button {
-                currentIndex = max(currentIndex - 1, 0)
+                goToStep(currentIndex - 1)
             } label: {
                 Label("Previous", systemImage: "chevron.left")
+                    .font(.headline)
                     .frame(maxWidth: .infinity)
+                    .padding(.vertical, 14)
             }
             .buttonStyle(.bordered)
             .disabled(currentIndex == 0)
 
             Button {
                 if currentIndex < steps.count - 1 {
-                    currentIndex += 1
+                    goToStep(currentIndex + 1)
                 } else {
                     timerController.stop(cancelNotification: true)
-                    dismiss()
+                    showingCompletion = true
+                    timerFinishedCount += 1
                 }
             } label: {
                 Label(currentIndex < steps.count - 1 ? "Next" : "Finish", systemImage: currentIndex < steps.count - 1 ? "chevron.right" : "checkmark")
+                    .font(.headline)
                     .frame(maxWidth: .infinity)
+                    .padding(.vertical, 14)
             }
             .buttonStyle(.borderedProminent)
-            .tint(.blue)
+            .tint(RecipeDesign.accent)
             .disabled(steps.isEmpty)
         }
         .padding()
         .background(.bar)
+    }
+
+    private var completionOverlay: some View {
+        VStack(spacing: 18) {
+            Image(systemName: "sparkles")
+                .font(.system(size: 48))
+                .foregroundStyle(RecipeDesign.accent)
+                .symbolEffect(.bounce, isActive: !reduceMotion)
+            Text(CookModeCopy.completionTitle)
+                .font(.largeTitle.bold())
+            Text(CookModeCopy.completionMessage)
+                .font(.title3)
+                .foregroundStyle(.secondary)
+                .multilineTextAlignment(.center)
+            RecipePrimaryButton(title: "Back to recipe", systemImage: "fork.knife") {
+                dismiss()
+            }
+            .padding(.horizontal, 24)
+        }
+        .padding(28)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(.ultraThinMaterial)
+        .transition(reduceMotion ? .opacity : .scale.combined(with: .opacity))
+    }
+
+    private var swipeGesture: some Gesture {
+        DragGesture(minimumDistance: 40)
+            .onEnded { value in
+                if value.translation.width < -60 {
+                    if currentIndex < steps.count - 1 {
+                        goToStep(currentIndex + 1)
+                    }
+                } else if value.translation.width > 60 {
+                    goToStep(currentIndex - 1)
+                }
+            }
+    }
+
+    private func goToStep(_ index: Int) {
+        let clamped = min(max(index, 0), max(steps.count - 1, 0))
+        guard clamped != currentIndex else { return }
+        if reduceMotion {
+            currentIndex = clamped
+        } else {
+            withAnimation(RecipeDesign.spring) {
+                currentIndex = clamped
+            }
+        }
+        stepChangeCount += 1
     }
 
     private func prepareTimerForCurrentStep() {

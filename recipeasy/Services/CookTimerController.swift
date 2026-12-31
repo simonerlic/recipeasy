@@ -12,6 +12,7 @@ import UserNotifications
 @Observable
 final class CookTimerController {
     var remainingSeconds: Int = 0
+    var totalSeconds: Int = 0
     var isRunning = false
     var didFinish = false
 
@@ -26,12 +27,18 @@ final class CookTimerController {
         return String(format: "%d:%02d", minutes, seconds)
     }
 
+    var progress: Double {
+        guard totalSeconds > 0 else { return 0 }
+        return min(max(1 - (Double(remainingSeconds) / Double(totalSeconds)), 0), 1)
+    }
+
     func prepare(stepID: UUID, durationMinutes: Int?, recipeName: String, stepDescription: String) {
         stop(cancelNotification: true)
         activeStepID = stepID
         self.recipeName = recipeName
         self.stepDescription = stepDescription
         remainingSeconds = max(durationMinutes ?? 0, 0) * 60
+        totalSeconds = remainingSeconds
         didFinish = false
         isRunning = false
     }
@@ -59,6 +66,7 @@ final class CookTimerController {
     func reset(durationMinutes: Int?) {
         pause()
         remainingSeconds = max(durationMinutes ?? 0, 0) * 60
+        totalSeconds = remainingSeconds
         didFinish = false
     }
 

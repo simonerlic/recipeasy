@@ -117,16 +117,8 @@ struct RecipeDetailView: View {
                     }
                     
                     if !recipe.steps.isEmpty {
-                        Button {
+                        RecipePrimaryButton(title: "Start Cooking", systemImage: "flame.fill") {
                             showingCookMode = true
-                        } label: {
-                            Label("Start Cooking", systemImage: "flame.fill")
-                                .font(.headline)
-                                .frame(maxWidth: .infinity)
-                                .padding(.vertical, 12)
-                                .background(Color.blue)
-                                .foregroundStyle(.white)
-                                .clipShape(RoundedRectangle(cornerRadius: 12))
                         }
 
                         SectionHeader(title: "Steps") {
