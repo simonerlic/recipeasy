@@ -97,18 +97,17 @@ struct RecipeDetailView: View {
                 }
                 
                 VStack(alignment: .leading, spacing: 16) {
-                    HStack {
+                    HStack(spacing: 8) {
                         TimeChip(minutes: recipe.cookingTimeMinutes)
-                            .padding(.top, -16)
                         DifficultyChip(recipe: recipe)
-                            .padding(.top, -16)
+                        RecipeChip(
+                            title: selectedServings == 1 ? "1 serving" : "\(selectedServings) servings",
+                            systemImage: "person.2.fill",
+                            tint: selectedServings == recipe.servings ? .gray : RecipeDesign.accent,
+                            filled: selectedServings != recipe.servings
+                        )
                     }
-                    .padding(.top, recipe.imageData == nil ? -8 : 0)
-
-                    ServingsScalerView(
-                        baseServings: recipe.servings,
-                        selectedServings: $selectedServings
-                    )
+                    .padding(.top, recipe.imageData == nil ? -8 : -16)
                     
                     if !recipe.recipeDescription.isEmpty {
                         Text(recipe.recipeDescription)
@@ -117,12 +116,19 @@ struct RecipeDetailView: View {
                     }
                     
                     if !recipe.ingredients.isEmpty {
-                        SectionHeader(title: "Ingredients")
+                        SectionHeader(title: "Ingredients") {
+                            ServingsScalerView(
+                                baseServings: recipe.servings,
+                                selectedServings: $selectedServings
+                            )
+                        }
                         IngredientsView(
                             ingredients: uniqueIngredients,
                             baseServings: recipe.servings,
                             selectedServings: selectedServings
                         )
+                        .padding(12)
+                        .recipeCardSurface()
                     }
                     
                     if !recipe.steps.isEmpty {
@@ -325,54 +331,66 @@ struct CardView<Content: View>: View {
 struct ServingsScalerView: View {
     let baseServings: Int
     @Binding var selectedServings: Int
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private var isScaled: Bool {
         selectedServings != max(baseServings, 1)
     }
 
     var body: some View {
-        HStack(spacing: 12) {
-            Label("Servings", systemImage: "person.2.fill")
-                .font(.subheadline.weight(.semibold))
-
-            Spacer()
-
+        HStack(spacing: 8) {
             Button {
-                selectedServings = RecipeScaler.clampedServings(selectedServings - 1)
+                changeServings(selectedServings - 1)
             } label: {
-                Image(systemName: "minus.circle.fill")
-                    .font(.title2)
+                Image(systemName: "minus")
+                    .font(.caption.weight(.bold))
+                    .frame(width: 28, height: 28)
+                    .background(Color.gray.opacity(0.15))
+                    .clipShape(Circle())
             }
             .disabled(selectedServings <= RecipeScaler.minimumServings)
             .accessibilityLabel("Decrease servings")
 
             Text("\(selectedServings)")
-                .font(.title3.monospacedDigit().weight(.semibold))
-                .frame(minWidth: 28)
+                .font(.subheadline.monospacedDigit().weight(.semibold))
+                .frame(minWidth: 20)
+                .contentTransition(reduceMotion ? .identity : .numericText())
                 .accessibilityLabel("\(selectedServings) servings")
 
             Button {
-                selectedServings = RecipeScaler.clampedServings(selectedServings + 1)
+                changeServings(selectedServings + 1)
             } label: {
-                Image(systemName: "plus.circle.fill")
-                    .font(.title2)
+                Image(systemName: "plus")
+                    .font(.caption.weight(.bold))
+                    .frame(width: 28, height: 28)
+                    .background(RecipeDesign.accent.opacity(0.15))
+                    .foregroundStyle(RecipeDesign.accent)
+                    .clipShape(Circle())
             }
             .disabled(selectedServings >= RecipeScaler.maximumServings)
             .accessibilityLabel("Increase servings")
 
             if isScaled {
                 Button("Reset") {
-                    selectedServings = RecipeScaler.clampedServings(baseServings)
+                    changeServings(baseServings)
                 }
-                .font(.subheadline.weight(.semibold))
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(RecipeDesign.accent)
             }
         }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 10)
-        .background(Color(.secondarySystemBackground))
-        .clipShape(RoundedRectangle(cornerRadius: 12))
-        .foregroundStyle(.primary)
-        .tint(.blue)
+        .buttonStyle(.plain)
+        .sensoryFeedback(.selection, trigger: selectedServings)
+    }
+
+    private func changeServings(_ value: Int) {
+        let clamped = RecipeScaler.clampedServings(value)
+        if reduceMotion {
+            selectedServings = clamped
+        } else {
+            withAnimation(RecipeDesign.spring) {
+                selectedServings = clamped
+            }
+        }
     }
 }
 
@@ -380,19 +398,21 @@ struct IngredientsView: View {
     let ingredients: [Ingredient]
     var baseServings: Int = RecipeScaler.defaultServings
     var selectedServings: Int = RecipeScaler.defaultServings
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: 10) {
             // Use ingredient.id.uuidString to ensure truly unique identifiers
             ForEach(ingredients.sorted { $0.id.uuidString < $1.id.uuidString }, id: \.id.uuidString) { ingredient in
                 HStack(alignment: .top, spacing: 12) {
                     Text("•")
-                    VStack(alignment: .leading) {
+                    VStack(alignment: .leading, spacing: 2) {
                         Text("\(ingredient.name)")
                         Text(amountLine(for: ingredient))
                             .font(.footnote)
-                        
-                        Spacer()
+                            .foregroundStyle(.secondary)
+                            .contentTransition(reduceMotion ? .identity : .numericText())
+                            .animation(reduceMotion ? nil : RecipeDesign.spring, value: selectedServings)
                         
                         // check if notes is present or nonempty
                         if let notes = ingredient.notes {
