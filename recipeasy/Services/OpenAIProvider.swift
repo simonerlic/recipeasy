@@ -9,8 +9,10 @@ import Foundation
 
 class OpenAIProvider: AIProvider {
     private let apiKey: String
-    private let baseURL = "https://api.openai.com/v1/chat/completions"
-    private let maxRetries = 3
+    private let session: URLSession
+    private let configuration: OpenAIConfiguration
+    private let maxRetries: Int
+    private let retryDelayNanoseconds: UInt64
 
     var name: String {
         "OpenAI"
@@ -20,8 +22,18 @@ class OpenAIProvider: AIProvider {
         !apiKey.isEmpty
     }
 
-    init(apiKey: String) {
+    init(
+        apiKey: String,
+        session: URLSession = .shared,
+        configuration: OpenAIConfiguration = .default,
+        maxRetries: Int = 3,
+        retryDelayNanoseconds: UInt64 = 1_000_000_000
+    ) {
         self.apiKey = apiKey
+        self.session = session
+        self.configuration = configuration
+        self.maxRetries = maxRetries
+        self.retryDelayNanoseconds = retryDelayNanoseconds
     }
 
     func generateRecipe(prompt: String) async throws -> Recipe {
@@ -35,21 +47,16 @@ class OpenAIProvider: AIProvider {
             do {
                 return try await generateRecipeAttempt(prompt: prompt)
             } catch let error as AIProviderError {
-                // Don't retry for specific API errors
-                switch error {
-                case .invalidAPIKey, .quotaExceeded, .serverError, .apiError:
-                    throw error
-                default:
-                    lastError = error
-                    if attempt < maxRetries {
-                        try await Task.sleep(nanoseconds: 1_000_000_000) // 1 second delay
-                        continue
-                    }
+                lastError = error
+                if shouldRetry(error), attempt < maxRetries {
+                    try await sleepBeforeRetry(attempt: attempt)
+                    continue
                 }
+                throw error
             } catch {
                 lastError = error
                 if attempt < maxRetries {
-                    try await Task.sleep(nanoseconds: 1_000_000_000)
+                    try await sleepBeforeRetry(attempt: attempt)
                     continue
                 }
             }
@@ -58,114 +65,42 @@ class OpenAIProvider: AIProvider {
         throw lastError ?? AIProviderError.invalidResponse
     }
 
+    private func shouldRetry(_ error: AIProviderError) -> Bool {
+        switch error {
+        case .quotaExceeded, .serverError, .networkError, .invalidResponse, .decodingError:
+            return true
+        case .invalidAPIKey, .apiError, .invalidURL, .unsupportedOnDevice, .unsupportedLanguage:
+            return false
+        }
+    }
+
+    private func sleepBeforeRetry(attempt: Int) async throws {
+        guard retryDelayNanoseconds > 0 else { return }
+        let multiplier = UInt64(1 << (attempt - 1))
+        try await Task.sleep(nanoseconds: retryDelayNanoseconds * multiplier)
+    }
+
     private func generateRecipeAttempt(prompt: String) async throws -> Recipe {
         guard !apiKey.isEmpty else {
             throw AIProviderError.invalidAPIKey
         }
 
-        guard let url = URL(string: baseURL) else {
-            throw AIProviderError.invalidURL
-        }
-
-        let systemPrompt = """
-        You are a helpful cooking assistant. Generate detailed recipes with exact measurements, step-by-step instructions, difficulty ratings, and cooking tips.
-        Follow the schema exactly and provide all required fields.
-        Ensure all measurements are precise with numeric values.
-        Keep step descriptions clear and concise.
-        Include relevant cooking tips in the notes field.
-        Ensure you set the difficulty level accordingly, with "easy" being quick and beginner friendly, "medium" being achievable for a home chef, and "hard" being fairly difficult or lengthy for the average person.
-        """
-
-        let messages = [
-            ["role": "system", "content": systemPrompt],
-            ["role": "user", "content": prompt]
-        ]
-
-        // Define the JSON schema for the response
-        let jsonSchema: [String: Any] = [
-            "name": "recipe_response",
-            "type": "object",
-            "properties": [
-                "name": ["type": "string"],
-                "description": ["type": "string"],
-                "cookingTimeMinutes": ["type": "integer", "minimum": 1],
-                "difficulty": ["type": "string", "enum": ["Easy", "Medium", "Hard"]],
-                "ingredients": [
-                    "type": "array",
-                    "items": [
-                        "type": "object",
-                        "properties": [
-                            "name": ["type": "string"],
-                            "amount": ["type": "number", "minimum": 0],
-                            "unit": ["type": "string"],
-                            "notes": ["type": ["string", "null"]]
-                        ],
-                        "required": ["name", "amount", "unit"]
-                    ]
-                ],
-                "steps": [
-                    "type": "array",
-                    "items": [
-                        "type": "object",
-                        "properties": [
-                            "orderIndex": ["type": "integer", "minimum": 0],
-                            "description": ["type": "string"],
-                            "durationMinutes": ["type": ["integer", "null"], "minimum": 1],
-                            "notes": ["type": ["string", "null"]]
-                        ],
-                        "required": ["orderIndex", "description"]
-                    ]
-                ],
-                "notes": ["type": "string"]
-            ],
-            "required": ["name", "description", "cookingTimeMinutes", "difficulty", "ingredients", "steps", "notes"]
-        ]
-
-        let requestBody: [String: Any] = [
-            "model": "gpt-4o-mini",
-            "messages": messages,
-            "temperature": 0.7,
-            "response_format": [
-                "type": "json_schema",
-                "json_schema": [
-                    "name": "recipe_response",
-                    "schema": jsonSchema
-                ]
-            ]
-        ]
-
-        var request = URLRequest(url: url)
-        request.httpMethod = "POST"
-        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        request.setValue("Bearer \(apiKey)", forHTTPHeaderField: "Authorization")
-
+        let request: URLRequest
         do {
-            request.httpBody = try JSONSerialization.data(withJSONObject: requestBody)
-        } catch let serializationError {
-            throw AIProviderError.networkError(serializationError)
+            request = try OpenAIRequestBuilder.makeRequest(
+                prompt: prompt,
+                apiKey: apiKey,
+                configuration: configuration
+            )
+        } catch {
+            throw AIProviderError.networkError(error)
         }
 
         do {
-            let (data, response) = try await URLSession.shared.data(for: request)
+            let (data, response) = try await session.data(for: request)
 
-            // Handle HTTP response
             if let httpResponse = response as? HTTPURLResponse {
-                switch httpResponse.statusCode {
-                case 200...299:
-                    break // Success case, continue processing
-                case 401:
-                    throw AIProviderError.invalidAPIKey
-                case 429:
-                    throw AIProviderError.quotaExceeded
-                case 500...599:
-                    throw AIProviderError.serverError
-                default:
-                    if let errorResponse = try? JSONDecoder().decode(OpenAIErrorResponse.self, from: data) {
-                        throw AIProviderError.apiError(errorResponse.error.message)
-                    } else {
-                        throw AIProviderError.invalidResponse
-                    }
-                }
+                try OpenAIResponseMapper.validate(statusCode: httpResponse.statusCode, data: data)
             }
 
             let aiResponse = try JSONDecoder().decode(AIResponse.self, from: data)
@@ -173,66 +108,37 @@ class OpenAIProvider: AIProvider {
                 throw AIProviderError.apiError("No recipe generated")
             }
 
-            return try parseRecipeJSON(recipeJSON)
-
+            return try RecipeJSONParser.parse(recipeJSON)
         } catch let urlError as URLError {
             throw AIProviderError.networkError(urlError)
         } catch let recipeError as AIProviderError {
             throw recipeError
-        } catch let otherError {
-            throw AIProviderError.networkError(otherError)
-        }
-    }
-
-    private func parseRecipeJSON(_ json: String) throws -> Recipe {
-        guard let jsonData = json.data(using: .utf8) else {
-            throw AIProviderError.decodingError(NSError(domain: "", code: -1))
-        }
-
-        do {
-            let decoder = JSONDecoder()
-            let recipeData = try decoder.decode(AIRecipeData.self, from: jsonData)
-
-            // Convert AIRecipeData to Recipe model
-            let ingredients = recipeData.ingredients.map { ingredient in
-                Ingredient(
-                    name: ingredient.name,
-                    amount: ingredient.amount,
-                    unit: ingredient.unit,
-                    notes: ingredient.notes
-                )
-            }
-
-            let steps = recipeData.steps.map { step in
-                CookingStep(
-                    orderIndex: step.orderIndex,
-                    stepDescription: step.description,
-                    durationMinutes: step.durationMinutes,
-                    notes: step.notes
-                )
-            }
-
-            guard let difficulty = DifficultyLevel(rawValue: recipeData.difficulty) else {
-                throw AIProviderError.decodingError(NSError(domain: "", code: -1, userInfo: [NSLocalizedDescriptionKey: "Invalid difficulty level"]))
-            }
-
-            return Recipe(
-                name: recipeData.name,
-                recipeDescription: recipeData.description,
-                ingredients: ingredients,
-                steps: steps,
-                cookingTimeMinutes: recipeData.cookingTimeMinutes,
-                difficulty: difficulty,
-                notes: recipeData.notes,
-                isAIGenerated: true
-            )
-        } catch let decodingError {
-            throw AIProviderError.decodingError(decodingError)
+        } catch {
+            throw AIProviderError.networkError(error)
         }
     }
 }
 
-// Response structures for error handling
+enum OpenAIResponseMapper {
+    static func validate(statusCode: Int, data: Data) throws {
+        switch statusCode {
+        case 200...299:
+            return
+        case 401:
+            throw AIProviderError.invalidAPIKey
+        case 429:
+            throw AIProviderError.quotaExceeded
+        case 500...599:
+            throw AIProviderError.serverError
+        default:
+            if let errorResponse = try? JSONDecoder().decode(OpenAIErrorResponse.self, from: data) {
+                throw AIProviderError.apiError(errorResponse.error.message)
+            }
+            throw AIProviderError.invalidResponse
+        }
+    }
+}
+
 private struct OpenAIErrorResponse: Codable {
     let error: OpenAIError
 

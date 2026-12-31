@@ -14,7 +14,7 @@ class SubscriptionService: ObservableObject {
         
     @Published var apiKey: String {
         didSet {
-            SharedDefaults.apiKey = apiKey
+            KeychainAPIKeyStore.save(apiKey)
         }
     }
     
@@ -33,7 +33,8 @@ class SubscriptionService: ObservableObject {
     }
     
     init() {
-        self.apiKey = SharedDefaults.apiKey
+        UserAPIKeyStore.migrateLegacyDefaultsIfNeeded()
+        self.apiKey = KeychainAPIKeyStore.read()
         
         transactionListener = listenForTransactions()
         

@@ -10,14 +10,13 @@ import StoreKit
 
 struct SettingsView: View {
     @Environment(\.dismiss) private var dismiss
-    @AppStorage("OPENAI_API_KEY", store: UserDefaults(suiteName: "group.dev.serlic.recipeasy"))
-    private var apiKey = ""
     @AppStorage("AI_PROVIDER", store: UserDefaults(suiteName: "group.dev.serlic.recipeasy"))
     private var selectedProvider: String = AIProviderType.openai.rawValue
 
     @State private var showingApiKey = false
     @State private var showingSubscription = false
     @StateObject private var subscriptionService = SubscriptionService.shared
+    @StateObject private var userAPIKeyStore = UserAPIKeyStore.shared
     
     var body: some View {
         NavigationStack {
@@ -142,11 +141,11 @@ struct SettingsView: View {
                             HStack(spacing: 8) {
                                 Group {
                                     if showingApiKey {
-                                        TextField("OpenAI API Key", text: $apiKey)
+                                        TextField("OpenAI API Key", text: $userAPIKeyStore.apiKey)
                                             .textInputAutocapitalization(.never)
                                             .autocorrectionDisabled()
                                     } else {
-                                        SecureField("OpenAI API Key", text: $apiKey)
+                                        SecureField("OpenAI API Key", text: $userAPIKeyStore.apiKey)
                                             .textInputAutocapitalization(.never)
                                             .autocorrectionDisabled()
                                     }
@@ -172,7 +171,7 @@ struct SettingsView: View {
                     } header: {
                         Text("API Configuration")
                     } footer: {
-                        Text("Required for AI recipe generation if you're not subscribed. Your API key is stored securely on your device.")
+                        Text("Required for AI recipe generation if you're not subscribed. Your API key is stored in the Keychain on this device.")
                     }
                 }
                 

@@ -15,6 +15,14 @@ struct recipeasyApp: App {
     @StateObject private var deepLinkHandler = DeepLinkHandler()
 
     init() {
+        if ProcessInfo.processInfo.arguments.contains("-UITestResetAPIKey") {
+            KeychainAPIKeyStore.delete()
+            SharedDefaults.apiKey = ""
+            UserDefaults.standard.removeObject(forKey: SharedDefaults.apiKeyKey)
+        } else {
+            UserAPIKeyStore.migrateLegacyDefaultsIfNeeded()
+        }
+
         do {
             // Use versioned schema to prevent data loss on future updates
             // SwiftData will automatically migrate from the existing unversioned schema

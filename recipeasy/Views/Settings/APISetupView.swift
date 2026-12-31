@@ -22,6 +22,7 @@ struct APISetupView: View {
             
             Text("AI Generation Setup Required")
                 .font(.title2.bold())
+                .accessibilityIdentifier("ai-setup-required")
             
             Text("To use the AI recipe generator, you'll need to either subscribe or provide your own OpenAI API key.")
                 .multilineTextAlignment(.center)

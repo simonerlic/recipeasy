@@ -7,15 +7,16 @@
 
 
 import SwiftUI
+import SwiftData
 
 struct ImportRecipeView: View {
     @Environment(\.modelContext) private var modelContext
     @Environment(\.dismiss) private var dismiss
     @Environment(\.colorScheme) private var colorScheme
-    @AppStorage("OPENAI_API_KEY") private var userApiKey = ""
     @AppStorage("AI_PROVIDER", store: UserDefaults(suiteName: "group.dev.serlic.recipeasy"))
     private var selectedProvider: String = AIProviderType.openai.rawValue
     @StateObject private var subscriptionService = SubscriptionService.shared
+    @StateObject private var userAPIKeyStore = UserAPIKeyStore.shared
     
     @State private var url = ""
     @State private var isLoading = false
@@ -25,10 +26,23 @@ struct ImportRecipeView: View {
     @State private var showingSettings = false
     @State private var showingPasteConfirmation = false
     
-    private let subscriberApiKey = APIEnv.apiKey
-    
+    private var providerType: AIProviderType {
+        AIProviderType(rawValue: selectedProvider) ?? .openai
+    }
+
     private var activeApiKey: String {
-        subscriptionService.hasActiveSubscription ? subscriberApiKey : userApiKey
+        APIAccess.activeAPIKey(
+            isSubscribed: subscriptionService.hasActiveSubscription,
+            userAPIKey: userAPIKeyStore.apiKey
+        )
+    }
+
+    private var needsSetup: Bool {
+        APIAccess.needsOpenAISetup(
+            provider: providerType,
+            isSubscribed: subscriptionService.hasActiveSubscription,
+            userAPIKey: userAPIKeyStore.apiKey
+        )
     }
     
     let initialURL: URL?
@@ -40,7 +54,7 @@ struct ImportRecipeView: View {
     
     var body: some View {
         NavigationStack {
-            if !subscriptionService.hasActiveSubscription && userApiKey.isEmpty {
+            if needsSetup {
                 APISetupView(
                     showingSettings: $showingSettings,
                     showingSubscription: $showingSubscription
@@ -140,7 +154,7 @@ struct ImportRecipeView: View {
                         await importRecipe()
                     }
                 }
-                .disabled(url.isEmpty || isLoading || (!subscriptionService.hasActiveSubscription && userApiKey.isEmpty))
+                .disabled(url.isEmpty || isLoading || needsSetup)
             }
         }
         .sheet(isPresented: $showingSubscription) {
@@ -197,8 +211,6 @@ struct ImportRecipeView: View {
 
             // Create the appropriate AI provider
             let provider: AIProvider
-            let providerType = AIProviderType(rawValue: selectedProvider) ?? .appleIntelligence
-
             switch providerType {
             case .openai:
                 provider = OpenAIProvider(apiKey: activeApiKey)
