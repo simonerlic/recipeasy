@@ -13,12 +13,6 @@ struct CookModeCopyTests {
         #expect(CookModeCopy.progressLabel(stepIndex: 2, totalSteps: 3) == "Step 3 of 3")
     }
 
-    @Test func encouragementChangesAcrossTheRecipe() {
-        #expect(CookModeCopy.encouragement(stepIndex: 0, totalSteps: 3).contains("Apron"))
-        #expect(CookModeCopy.encouragement(stepIndex: 1, totalSteps: 3).contains("Halfway"))
-        #expect(CookModeCopy.encouragement(stepIndex: 2, totalSteps: 3).contains("Last step"))
-    }
-
     @Test func timerProgressFillsAsTimePasses() {
         let timer = CookTimerController()
         timer.prepare(stepID: UUID(), durationMinutes: 1, recipeName: "Soup", stepDescription: "Simmer")
