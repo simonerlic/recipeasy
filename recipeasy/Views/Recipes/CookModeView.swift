@@ -16,10 +16,11 @@ struct CookModeView: View {
     let recipe: Recipe
 
     @State private var currentIndex = 0
-    @State private var timerController = CookTimerController()
+    @State private var timerStore = CookTimerStore()
     @State private var showingCompletion = false
     @State private var stepChangeCount = 0
     @State private var timerFinishedCount = 0
+    @State private var timerDraft: CookTimerDraft?
 
     private var steps: [CookingStep] {
         recipe.steps.sorted { $0.orderIndex < $1.orderIndex }
@@ -52,9 +53,19 @@ struct CookModeView: View {
                             )
                         }
 
-                        navigationBar
+                        if timerDraft == nil {
+                            if !timerStore.timers.isEmpty {
+                                timerPills
+                            }
+
+                            navigationBar
+                        }
                     }
                     .frame(width: proxy.size.width, height: proxy.size.height, alignment: .top)
+                }
+
+                if let finished = timerStore.finishedLabel {
+                    timerFinishedBanner(finished)
                 }
 
                 if showingCompletion {
@@ -66,7 +77,6 @@ struct CookModeView: View {
             .toolbar {
                 ToolbarItem(placement: .navigationBarLeading) {
                     Button("Done") {
-                        timerController.stop(cancelNotification: true)
                         dismiss()
                     }
                 }
@@ -74,24 +84,36 @@ struct CookModeView: View {
         }
         .onAppear {
             UIApplication.shared.isIdleTimerDisabled = true
-            CookTimerController.requestNotificationPermission()
-            prepareTimerForCurrentStep()
+            timerStore.refresh()
         }
         .onDisappear {
             UIApplication.shared.isIdleTimerDisabled = false
-            timerController.stop(cancelNotification: true)
         }
-        .onChange(of: currentIndex) { _, _ in
-            prepareTimerForCurrentStep()
-        }
-        .onChange(of: timerController.didFinish) { _, finished in
-            if finished {
+        .onChange(of: timerStore.finishedLabel) { _, label in
+            if label != nil {
                 timerFinishedCount += 1
             }
         }
         .sensoryFeedback(.selection, trigger: stepChangeCount)
         .sensoryFeedback(.success, trigger: timerFinishedCount)
         .gesture(swipeGesture)
+        .sheet(item: $timerDraft) { draft in
+            CookTimerSetupSheet(draft: draft) { seconds in
+                Task {
+                    await timerStore.start(
+                        sourceKey: draft.sourceKey,
+                        label: draft.label,
+                        phrase: draft.phrase,
+                        seconds: seconds,
+                        recipeName: recipe.name,
+                        stepSummary: draft.stepSummary
+                    )
+                }
+            }
+            .presentationDetents([.medium, .large])
+            .presentationDragIndicator(.visible)
+            .presentationBackground(Color(.systemBackground))
+        }
     }
 
     private var background: some View {
@@ -125,33 +147,27 @@ struct CookModeView: View {
 
     @ViewBuilder
     private func stepContent(_ step: CookingStep, availableHeight: CGFloat) -> some View {
-        let compactTimer = availableHeight < 700 || dynamicTypeSize >= .xxLarge
-        VStack(spacing: 0) {
-            ViewThatFits(in: .vertical) {
-                stepText(step, compact: compactTimer, scale: 1)
-                stepText(step, compact: compactTimer, scale: 0.82)
-                stepText(step, compact: compactTimer, scale: 0.68)
-                ScrollView {
-                    stepText(step, compact: compactTimer, scale: 1)
-                }
-                .scrollBounceBehavior(.basedOnSize)
+        let compact = availableHeight < 700 || dynamicTypeSize >= .xxLarge
+        ViewThatFits(in: .vertical) {
+            stepText(step, compact: compact, scale: 1)
+            stepText(step, compact: compact, scale: 0.82)
+            stepText(step, compact: compact, scale: 0.68)
+            ScrollView {
+                stepText(step, compact: compact, scale: 1)
             }
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-
-            if let duration = step.durationMinutes, duration > 0 {
-                timerCard(durationMinutes: duration, compact: compactTimer)
-                    .padding(.horizontal, 20)
-                    .padding(.top, 8)
-                    .padding(.bottom, 8)
-                    .frame(maxWidth: .infinity)
-                    .background(Color(.systemBackground))
-                    .zIndex(1)
-            }
+            .scrollBounceBehavior(.basedOnSize)
         }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
     }
 
     private func stepText(_ step: CookingStep, compact: Bool, scale: CGFloat) -> some View {
-        VStack(alignment: .leading, spacing: compact ? 12 : 20) {
+        let parsed = CookDurationParser.timers(
+            stepDescription: step.stepDescription,
+            notes: step.notes,
+            durationMinutes: step.durationMinutes
+        )
+
+        return VStack(alignment: .leading, spacing: compact ? 12 : 20) {
             if let imageData = step.imageData,
                let uiImage = UIImage(data: imageData) {
                 Image(uiImage: uiImage)
@@ -163,14 +179,32 @@ struct CookModeView: View {
                     .clipShape(RoundedRectangle(cornerRadius: RecipeDesign.panelRadius))
             }
 
-            Text(step.stepDescription)
-                .font(.system(size: stepTitleSize * scale, weight: .semibold))
-                .frame(maxWidth: .infinity, alignment: .leading)
+            highlightedText(
+                step.stepDescription,
+                matches: parsed.description,
+                step: step,
+                fontSize: stepTitleSize * scale,
+                weight: .semibold,
+                color: .primary
+            )
 
             if let notes = step.notes, !notes.isEmpty {
-                Text(notes)
-                    .font(.system(size: stepNoteSize * scale))
-                    .foregroundStyle(.secondary)
+                highlightedText(
+                    notes,
+                    matches: parsed.notes,
+                    step: step,
+                    fontSize: stepNoteSize * scale,
+                    weight: .regular,
+                    color: .secondary
+                )
+            }
+
+            if let fallback = parsed.fallback {
+                timerPhraseButton(
+                    match: fallback,
+                    step: step,
+                    fontSize: stepNoteSize * scale
+                )
             }
         }
         .padding(.horizontal, 24)
@@ -179,119 +213,125 @@ struct CookModeView: View {
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
-    private func timerCard(durationMinutes: Int, compact: Bool) -> some View {
-        VStack(spacing: compact ? 12 : 18) {
-            Label(timerController.didFinish ? "Time's up" : "Step timer", systemImage: timerController.didFinish ? "bell.fill" : "timer")
-                .font(.headline)
-                .frame(maxWidth: .infinity, alignment: .leading)
+    private func highlightedText(
+        _ text: String,
+        matches: [CookDurationMatch],
+        step: CookingStep,
+        fontSize: CGFloat,
+        weight: Font.Weight,
+        color: Color
+    ) -> some View {
+        CookPhraseFlow(spacing: 6, lineSpacing: 8) {
+            ForEach(phraseTokens(in: text, matches: matches)) { token in
+                if let match = token.match {
+                    timerPhraseButton(match: match, step: step, fontSize: fontSize)
+                } else {
+                    Text(token.text)
+                        .font(.system(size: fontSize, weight: weight))
+                        .foregroundStyle(color)
+                }
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
 
-            if compact {
-                if dynamicTypeSize >= .xxLarge {
-                    HStack(alignment: .center, spacing: 16) {
-                        timerRing(size: dynamicTypeSize.isAccessibilitySize ? 88 : 96, lineWidth: 10)
-                        VStack(spacing: 10) {
-                            timerActionButton(
-                                title: timerController.isRunning ? "Pause" : "Start",
-                                prominent: true
-                            ) {
-                                if timerController.isRunning {
-                                    timerController.pause()
-                                } else {
-                                    timerController.start()
-                                }
-                            }
-                            timerActionButton(title: "Reset", prominent: false) {
-                                timerController.reset(durationMinutes: durationMinutes)
-                            }
+    private func timerPhraseButton(match: CookDurationMatch, step: CookingStep, fontSize: CGFloat) -> some View {
+        let sourceKey = sourceKey(step: step, match: match)
+        let timer = timerStore.timer(for: sourceKey)
+        let phase = timer?.phase
+
+        return Button {
+            openTimer(match: match, step: step)
+        } label: {
+            HStack(alignment: .firstTextBaseline, spacing: 6) {
+                Image(systemName: phase == .done ? "checkmark.circle.fill" : "timer")
+                    .font(.system(size: max(fontSize * 0.55, 16), weight: .semibold))
+                Text(phraseLabel(match: match, timer: timer))
+                    .font(.system(size: fontSize, weight: .semibold))
+                    .multilineTextAlignment(.leading)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .foregroundStyle(phraseForeground(phase))
+            .padding(.horizontal, 8)
+            .padding(.vertical, 4)
+            .background(phraseBackground(phase))
+            .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(accessibilityLabel(match: match, timer: timer))
+    }
+
+    private var timerPills: some View {
+        VStack(spacing: 8) {
+            ForEach(timerStore.timers) { timer in
+                HStack(spacing: 10) {
+                    Button {
+                        if timer.phase == .running {
+                            timerStore.pause(id: timer.id)
+                        } else if timer.phase == .paused {
+                            timerStore.resume(id: timer.id)
+                        } else {
+                            timerStore.acknowledgeFinished()
                         }
-                        .frame(maxWidth: .infinity)
+                    } label: {
+                        HStack(spacing: 10) {
+                            Image(systemName: timer.phase == .done ? "bell.fill" : (timer.phase == .paused ? "play.fill" : "pause.fill"))
+                                .font(.headline)
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(timer.label)
+                                    .font(.subheadline.weight(.semibold))
+                                    .lineLimit(1)
+                                Text(timer.phase == .done ? "Done" : timer.formattedRemaining)
+                                    .font(.headline.monospacedDigit())
+                                    .contentTransition(reduceMotion ? .identity : .numericText())
+                            }
+                            Spacer(minLength: 0)
+                        }
+                        .foregroundStyle(.primary)
+                        .frame(maxWidth: .infinity, minHeight: 52, alignment: .leading)
                     }
-                } else {
-                    HStack(alignment: .center, spacing: 12) {
-                        timerRing(size: 104, lineWidth: 10)
-                        timerButtons(durationMinutes: durationMinutes, expands: false)
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("\(timer.label), \(timer.phase == .done ? "done" : timer.formattedRemaining)")
+                    .accessibilityHint(timer.phase == .running ? "Pauses the timer" : "Resumes the timer")
+
+                    Button {
+                        timerStore.cancel(id: timer.id)
+                    } label: {
+                        Image(systemName: "xmark")
+                            .font(.headline.weight(.semibold))
+                            .frame(width: 44, height: 44)
                     }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Cancel \(timer.label)")
                 }
-            } else {
-                timerRing(size: 188, lineWidth: 14)
-                timerButtons(durationMinutes: durationMinutes, expands: true)
+                .padding(.horizontal, 14)
+                .padding(.vertical, 6)
+                .background(Color(.secondarySystemBackground))
+                .clipShape(Capsule())
             }
         }
-        .padding(compact ? 14 : 16)
-        .recipeCardSurface()
+        .padding(.horizontal, 20)
+        .padding(.top, 8)
+        .padding(.bottom, 4)
+        .background(Color(.systemBackground))
     }
 
-    private func timerRing(size: CGFloat, lineWidth: CGFloat) -> some View {
-        ZStack {
-            Circle()
-                .stroke(Color.gray.opacity(0.18), lineWidth: lineWidth)
-            Circle()
-                .trim(from: 0, to: timerController.progress)
-                .stroke(RecipeDesign.accent, style: StrokeStyle(lineWidth: lineWidth, lineCap: .round))
-                .rotationEffect(.degrees(-90))
-                .animation(reduceMotion ? nil : .linear(duration: 0.25), value: timerController.progress)
-
-            VStack(spacing: 4) {
-                Image(systemName: timerController.isRunning ? "flame.fill" : "frying.pan")
-                    .font(size < 150 ? .title2 : .title)
-                    .foregroundStyle(timerController.isRunning ? .orange : RecipeDesign.accent)
-                    .symbolEffect(.pulse, isActive: timerController.isRunning && !reduceMotion)
-                Text(timerController.formattedRemaining)
-                    .font(.system(size < 150 ? .title : .largeTitle, design: .rounded).weight(.bold))
-                    .monospacedDigit()
-                    .minimumScaleFactor(0.6)
-                    .contentTransition(reduceMotion ? .identity : .numericText())
-            }
-        }
-        .frame(width: size, height: size)
-        .frame(maxWidth: size < 150 ? nil : .infinity)
-        .accessibilityLabel("Timer \(timerController.formattedRemaining)")
-    }
-
-    @ViewBuilder
-    private func timerActionButton(title: String, prominent: Bool, action: @escaping () -> Void) -> some View {
-        if prominent {
-            Button(title, action: action)
-                .buttonStyle(.borderedProminent)
-                .tint(RecipeDesign.accent)
-                .controlSize(.large)
-                .lineLimit(1)
-                .frame(maxWidth: .infinity)
-                .frame(minHeight: 44)
-        } else {
-            Button(title, action: action)
-                .buttonStyle(.bordered)
-                .controlSize(.large)
-                .lineLimit(1)
-                .frame(maxWidth: .infinity)
-                .frame(minHeight: 44)
-        }
-    }
-
-    private func timerButtons(durationMinutes: Int, expands: Bool) -> some View {
-        HStack(spacing: 12) {
-            Button(timerController.isRunning ? "Pause" : "Start") {
-                if timerController.isRunning {
-                    timerController.pause()
-                } else {
-                    timerController.start()
+    private func timerFinishedBanner(_ label: String) -> some View {
+        VStack {
+            Spacer()
+            Text("\(label) is done")
+                .font(.headline)
+                .padding(.horizontal, 16)
+                .padding(.vertical, 12)
+                .background(.ultraThinMaterial)
+                .clipShape(Capsule())
+                .padding(.bottom, 150)
+                .onTapGesture {
+                    timerStore.acknowledgeFinished()
                 }
-            }
-            .buttonStyle(.borderedProminent)
-            .tint(RecipeDesign.accent)
-            .controlSize(.large)
-            .lineLimit(1)
-            .fixedSize(horizontal: true, vertical: false)
-
-            Button("Reset") {
-                timerController.reset(durationMinutes: durationMinutes)
-            }
-            .buttonStyle(.bordered)
-            .controlSize(.large)
-            .lineLimit(1)
-            .fixedSize(horizontal: true, vertical: false)
         }
-        .frame(maxWidth: expands ? .infinity : nil)
+        .transition(reduceMotion ? .opacity : .move(edge: .bottom).combined(with: .opacity))
+        .allowsHitTesting(true)
     }
 
     private var navigationBar: some View {
@@ -313,7 +353,6 @@ struct CookModeView: View {
                 if currentIndex < steps.count - 1 {
                     goToStep(currentIndex + 1)
                 } else {
-                    timerController.stop(cancelNotification: true)
                     showingCompletion = true
                     timerFinishedCount += 1
                 }
@@ -388,13 +427,278 @@ struct CookModeView: View {
         stepChangeCount += 1
     }
 
-    private func prepareTimerForCurrentStep() {
-        guard let step = currentStep else { return }
-        timerController.prepare(
-            stepID: step.id,
-            durationMinutes: step.durationMinutes,
-            recipeName: recipe.name,
-            stepDescription: step.stepDescription
+    private func openTimer(match: CookDurationMatch, step: CookingStep) {
+        let key = sourceKey(step: step, match: match)
+        if let existing = timerStore.timer(for: key), existing.phase != .done {
+            if existing.phase == .running {
+                timerStore.pause(id: existing.id)
+            } else {
+                timerStore.resume(id: existing.id)
+            }
+            return
+        }
+        let summary = CookDurationParser.shortStepSummary(step.stepDescription)
+        timerDraft = CookTimerDraft(
+            sourceKey: key,
+            phrase: match.phrase,
+            defaultSeconds: match.defaultSeconds,
+            label: "\(recipe.name) · \(summary)",
+            stepSummary: summary,
+            isPerSide: match.isPerSide,
+            isApproximate: match.isApproximate,
+            rangeNote: match.lowerSeconds == match.defaultSeconds
+                ? nil
+                : "Recipe says \(CookDurationParser.formattedDuration(seconds: match.lowerSeconds))–\(CookDurationParser.formattedDuration(seconds: match.defaultSeconds))"
         )
+    }
+
+    private func sourceKey(step: CookingStep, match: CookDurationMatch) -> String {
+        if match.isFallback {
+            return "\(step.id.uuidString)-fallback"
+        }
+        return "\(step.id.uuidString)-\(match.utf16Location)-\(match.phrase)"
+    }
+
+    private func phraseLabel(match: CookDurationMatch, timer: CookTimerRecord?) -> String {
+        guard let timer else { return match.phrase }
+        switch timer.phase {
+        case .running, .paused:
+            return "\(match.phrase) · \(timer.formattedRemaining)"
+        case .done:
+            return "\(match.phrase) · Done"
+        }
+    }
+
+    private func phraseForeground(_ phase: CookTimerPhase?) -> Color {
+        switch phase {
+        case .running: return .orange
+        case .paused: return .orange
+        case .done: return .green
+        case nil: return RecipeDesign.accent
+        }
+    }
+
+    private func phraseBackground(_ phase: CookTimerPhase?) -> Color {
+        switch phase {
+        case .running, .paused: return Color.orange.opacity(0.14)
+        case .done: return Color.green.opacity(0.14)
+        case nil: return RecipeDesign.accent.opacity(0.12)
+        }
+    }
+
+    private func accessibilityLabel(match: CookDurationMatch, timer: CookTimerRecord?) -> String {
+        guard let timer else { return "Set timer, \(match.phrase)" }
+        switch timer.phase {
+        case .running: return "\(match.phrase), \(timer.formattedRemaining) remaining"
+        case .paused: return "\(match.phrase), paused at \(timer.formattedRemaining)"
+        case .done: return "\(match.phrase), done"
+        }
+    }
+
+    private func phraseTokens(in text: String, matches: [CookDurationMatch]) -> [CookPhraseToken] {
+        let nsText = text as NSString
+        var tokens: [CookPhraseToken] = []
+        var cursor = 0
+
+        for match in matches {
+            if match.utf16Location > cursor {
+                tokens.append(contentsOf: wordTokens(nsText.substring(with: NSRange(location: cursor, length: match.utf16Location - cursor))))
+            }
+            tokens.append(CookPhraseToken(text: match.phrase, match: match))
+            cursor = match.utf16Location + match.utf16Length
+        }
+        if cursor < nsText.length {
+            tokens.append(contentsOf: wordTokens(nsText.substring(from: cursor)))
+        }
+        return tokens
+    }
+
+    private func wordTokens(_ text: String) -> [CookPhraseToken] {
+        text.split(whereSeparator: \.isWhitespace).map { CookPhraseToken(text: String($0), match: nil) }
+    }
+}
+
+private struct CookPhraseToken: Identifiable {
+    let id = UUID()
+    let text: String
+    let match: CookDurationMatch?
+}
+
+struct CookTimerDraft: Identifiable {
+    let id = UUID()
+    let sourceKey: String
+    let phrase: String
+    let defaultSeconds: Int
+    let label: String
+    let stepSummary: String
+    let isPerSide: Bool
+    let isApproximate: Bool
+    let rangeNote: String?
+}
+
+private struct CookTimerSetupSheet: View {
+    let draft: CookTimerDraft
+    let onStart: (Int) -> Void
+
+    @Environment(\.dismiss) private var dismiss
+    @State private var minutes: Int
+    @State private var seconds: Int
+
+    init(draft: CookTimerDraft, onStart: @escaping (Int) -> Void) {
+        self.draft = draft
+        self.onStart = onStart
+        _minutes = State(initialValue: draft.defaultSeconds / 60)
+        _seconds = State(initialValue: draft.defaultSeconds % 60)
+    }
+
+    var body: some View {
+        NavigationStack {
+            VStack(alignment: .leading, spacing: 18) {
+                Text(draft.label)
+                    .font(.headline)
+                Text(draft.phrase)
+                    .font(.title3)
+                    .foregroundStyle(.secondary)
+                if draft.isPerSide {
+                    Text("This time is per side.")
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                }
+                if let rangeNote = draft.rangeNote {
+                    Text(rangeNote)
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                } else if draft.isApproximate {
+                    Text("Adjusted from an approximate time.")
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                }
+
+                HStack(spacing: 16) {
+                    durationStepper(title: "Min", value: $minutes, range: 0...240)
+                    durationStepper(title: "Sec", value: $seconds, range: 0...59)
+                }
+
+                Button {
+                    let total = max(minutes * 60 + seconds, 1)
+                    onStart(total)
+                    dismiss()
+                } label: {
+                    Text("Start timer")
+                        .font(.headline)
+                        .foregroundStyle(.white)
+                        .frame(maxWidth: .infinity)
+                        .frame(height: 56)
+                        .background(RecipeDesign.accent)
+                        .clipShape(Capsule())
+                }
+                .buttonStyle(.plain)
+
+                Spacer(minLength: 0)
+            }
+            .padding(24)
+            .navigationTitle("Set timer")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Cancel") { dismiss() }
+                }
+            }
+        }
+    }
+
+    private func durationStepper(title: String, value: Binding<Int>, range: ClosedRange<Int>) -> some View {
+        VStack(spacing: 8) {
+            Text(title)
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
+            HStack(spacing: 12) {
+                Button {
+                    value.wrappedValue = max(value.wrappedValue - 1, range.lowerBound)
+                } label: {
+                    Image(systemName: "minus")
+                        .font(.title3.weight(.semibold))
+                        .frame(width: 44, height: 44)
+                        .background(Color(.secondarySystemFill))
+                        .clipShape(Circle())
+                }
+                .buttonStyle(.plain)
+
+                Text("\(value.wrappedValue)")
+                    .font(.largeTitle.monospacedDigit().weight(.semibold))
+                    .frame(minWidth: 56)
+
+                Button {
+                    value.wrappedValue = min(value.wrappedValue + 1, range.upperBound)
+                } label: {
+                    Image(systemName: "plus")
+                        .font(.title3.weight(.semibold))
+                        .frame(width: 44, height: 44)
+                        .background(Color(.secondarySystemFill))
+                        .clipShape(Circle())
+                }
+                .buttonStyle(.plain)
+            }
+        }
+        .frame(maxWidth: .infinity)
+    }
+}
+
+private struct CookPhraseFlow: Layout {
+    var spacing: CGFloat
+    var lineSpacing: CGFloat
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        arrange(proposal: proposal, subviews: subviews).size
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        let result = arrange(proposal: ProposedViewSize(width: bounds.width, height: bounds.height), subviews: subviews)
+        for (index, origin) in result.origins.enumerated() {
+            let remaining = max(bounds.width - origin.x, 0)
+            subviews[index].place(
+                at: CGPoint(x: bounds.minX + origin.x, y: bounds.minY + origin.y),
+                proposal: ProposedViewSize(width: remaining, height: nil)
+            )
+        }
+    }
+
+    private func arrange(proposal: ProposedViewSize, subviews: Subviews) -> (size: CGSize, origins: [CGPoint]) {
+        let maxWidth = proposal.width ?? .infinity
+        var origins: [CGPoint] = []
+        var x: CGFloat = 0
+        var y: CGFloat = 0
+        var rowHeight: CGFloat = 0
+        var width: CGFloat = 0
+
+        for subview in subviews {
+            let limit = maxWidth.isFinite ? maxWidth : nil
+            let natural = subview.sizeThatFits(.unspecified)
+            var size = subview.sizeThatFits(ProposedViewSize(width: limit, height: nil))
+            if let limit {
+                size.width = min(max(size.width, 0), limit)
+            }
+            let wraps = size.height > natural.height + 1
+            if wraps, let limit {
+                size.width = limit
+            }
+            if x > 0 && (wraps || x + size.width > maxWidth) {
+                x = 0
+                y += rowHeight + lineSpacing
+                rowHeight = 0
+            }
+            origins.append(CGPoint(x: x, y: y))
+            rowHeight = max(rowHeight, size.height)
+            if wraps {
+                x = 0
+                y += rowHeight + lineSpacing
+                rowHeight = 0
+            } else {
+                x += size.width + spacing
+            }
+            width = max(width, min(max(x - spacing, size.width), maxWidth.isFinite ? maxWidth : size.width))
+        }
+
+        return (CGSize(width: width, height: y + rowHeight), origins)
     }
 }

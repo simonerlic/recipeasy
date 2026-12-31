@@ -18,12 +18,9 @@ enum SampleRecipeSeeder {
 
         let descriptor = FetchDescriptor<Recipe>()
         let existing = (try? context.fetch(descriptor)) ?? []
-        if existing.contains(where: { $0.name == "Lemon Herb Chicken" && $0.steps.count >= 3 }) {
+        if let recipe = existing.first(where: { $0.name == "Lemon Herb Chicken" }) {
+            refreshSampleSteps(on: recipe, in: context)
             return
-        }
-
-        for recipe in existing where recipe.name == "Lemon Herb Chicken" {
-            context.delete(recipe)
         }
 
         let recipe = Recipe(
@@ -46,16 +43,36 @@ enum SampleRecipeSeeder {
         }
         recipe.ingredients = ingredients
 
-        let steps = [
-            CookingStep(orderIndex: 0, stepDescription: "Pat the chicken dry and season both sides with salt and pepper.", durationMinutes: 5, notes: "Dry chicken browns better."),
-            CookingStep(orderIndex: 1, stepDescription: "Sear the chicken in olive oil until golden.", durationMinutes: 8),
-            CookingStep(orderIndex: 2, stepDescription: "Add garlic, lemon juice, and broth. Simmer until the chicken is cooked through.", durationMinutes: 15)
-        ]
+        let steps = sampleSteps()
         for step in steps {
             step.recipe = recipe
             context.insert(step)
         }
         recipe.steps = steps
+        try? context.save()
+    }
+
+    private static func sampleSteps() -> [CookingStep] {
+        [
+            CookingStep(orderIndex: 0, stepDescription: "Pat the chicken dry and season both sides with salt and pepper.", notes: "Dry chicken browns better."),
+            CookingStep(orderIndex: 1, stepDescription: "Sear the chicken in olive oil for 4 minutes per side until golden.", durationMinutes: 8),
+            CookingStep(orderIndex: 2, stepDescription: "Add garlic, lemon juice, and broth. Simmer for 15 minutes until the chicken is cooked through.", durationMinutes: 15)
+        ]
+    }
+
+    private static func refreshSampleSteps(on recipe: Recipe, in context: ModelContext) {
+        let desired = sampleSteps()
+        let current = recipe.steps.sorted { $0.orderIndex < $1.orderIndex }
+        guard current.map(\.stepDescription) != desired.map(\.stepDescription) else { return }
+
+        for step in recipe.steps {
+            context.delete(step)
+        }
+        for step in desired {
+            step.recipe = recipe
+            context.insert(step)
+        }
+        recipe.steps = desired
         try? context.save()
     }
 }

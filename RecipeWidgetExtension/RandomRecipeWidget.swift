@@ -97,7 +97,6 @@ struct RandomRecipeWidgetEntryView: View {
     }
 }
 
-@main
 struct RandomRecipeWidget: Widget {
     let kind: String = "RandomRecipeWidget"
 
