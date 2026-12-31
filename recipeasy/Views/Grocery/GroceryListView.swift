@@ -106,29 +106,39 @@ struct GroceryListView: View {
     }
 
     private var listContent: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: RecipeDesign.sectionSpacing) {
-                if !selectedRecipes.isEmpty {
-                    ScrollView(.horizontal, showsIndicators: false) {
-                        HStack(spacing: 8) {
-                            ForEach(selectedRecipes) { recipe in
-                                RecipeChip(title: recipe.name, tint: RecipeDesign.accent, filled: true)
-                            }
+        VStack(alignment: .leading, spacing: 0) {
+            if !selectedRecipes.isEmpty {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 8) {
+                        ForEach(selectedRecipes) { recipe in
+                            RecipeChip(title: recipe.name, tint: RecipeDesign.accent, filled: true)
                         }
                     }
+                    .padding(.horizontal, 20)
+                    .padding(.vertical, 10)
                 }
+            }
 
-                VStack(spacing: 10) {
-                    ForEach(store.items) { item in
-                        GroceryItemRow(item: item) {
+            List {
+                ForEach(store.items) { item in
+                    GroceryItemRow(item: item) {
+                        withAnimation(reduceMotion ? nil : RecipeDesign.spring) {
+                            store.toggleItem(item)
+                        }
+                    }
+                    .swipeActions(edge: .trailing, allowsFullSwipe: true) {
+                        Button(role: .destructive) {
                             withAnimation(reduceMotion ? nil : RecipeDesign.spring) {
-                                store.toggleItem(item)
+                                store.removeItem(item)
                             }
+                        } label: {
+                            Label("Delete", systemImage: "trash")
                         }
                     }
                 }
             }
-            .padding()
+            .listStyle(.insetGrouped)
+            .scrollContentBackground(.hidden)
         }
     }
 
@@ -148,15 +158,15 @@ struct GroceryItemRow: View {
 
     var body: some View {
         Button(action: onToggle) {
-            HStack(alignment: .top, spacing: 12) {
+            HStack(alignment: .center, spacing: 12) {
                 Image(systemName: item.isChecked ? "checkmark.circle.fill" : "circle")
                     .foregroundStyle(item.isChecked ? .green : .secondary)
                     .font(.title3)
                     .symbolEffect(.bounce, value: reduceMotion ? false : item.isChecked)
 
-                VStack(alignment: .leading, spacing: 4) {
+                VStack(alignment: .leading, spacing: 2) {
                     Text(item.name)
-                        .font(.headline)
+                        .font(.body)
                         .strikethrough(item.isChecked)
                         .foregroundStyle(item.isChecked ? .secondary : .primary)
                     let quantity = GroceryListMerger.quantityText(for: item).trimmingCharacters(in: .whitespaces)
@@ -167,20 +177,30 @@ struct GroceryItemRow: View {
                     }
                     if !item.notes.isEmpty {
                         Text(item.notes.joined(separator: ", "))
-                            .font(.callout)
+                            .font(.footnote)
                             .foregroundStyle(.secondary)
                     }
                 }
-                Spacer()
+                Spacer(minLength: 0)
             }
-            .padding()
-            .recipeCardSurface()
             .opacity(item.isChecked ? 0.72 : 1)
-            .offset(y: item.isChecked && !reduceMotion ? 2 : 0)
+            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .sensoryFeedback(.selection, trigger: item.isChecked)
-        .accessibilityLabel("\(item.name), \(item.isChecked ? "checked" : "unchecked")")
+        .accessibilityLabel(accessibilityLabel)
+        .accessibilityAddTraits(item.isChecked ? [.isSelected] : [])
+    }
+
+    private var accessibilityLabel: String {
+        let quantity = GroceryListMerger.quantityText(for: item).trimmingCharacters(in: .whitespaces)
+        let notes = item.notes.joined(separator: ", ")
+        let details = [quantity, notes].filter { !$0.isEmpty }.joined(separator: ", ")
+        let state = item.isChecked ? "checked" : "unchecked"
+        if details.isEmpty {
+            return "\(item.name), \(state)"
+        }
+        return "\(item.name), \(details), \(state)"
     }
 }
 

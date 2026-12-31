@@ -84,10 +84,12 @@ enum GroceryListMerger {
 
     static func mergePreservingChecks(
         _ ingredients: [GroceryIngredientInput],
-        previousItems: [GroceryListItem]
+        previousItems: [GroceryListItem],
+        excludingKeys: Set<String> = []
     ) -> [GroceryListItem] {
         let checkedKeys = Set(previousItems.filter(\.isChecked).map(\.mergeKey))
-        return merge(ingredients).map { item in
+        return merge(ingredients).compactMap { item in
+            guard !excludingKeys.contains(item.mergeKey) else { return nil }
             var updated = item
             updated.isChecked = checkedKeys.contains(item.mergeKey)
             if let previous = previousItems.first(where: { $0.mergeKey == item.mergeKey }) {
@@ -141,14 +143,25 @@ enum GroceryListMerger {
         unit.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
-    static func formatAmount(_ value: Double) -> String {
+    /// Formats grocery amounts the same way the servings scaler does:
+    /// kitchen fractions for volume and imperial units, sensible decimals otherwise.
+    static func formatAmount(_ value: Double, unit: String = "") -> String {
         guard value.isFinite else { return "" }
         if value == 0 { return "" }
-        if value.truncatingRemainder(dividingBy: 1) == 0 {
-            return String(format: "%.0f", value)
+
+        switch roundingStyle(for: unit) {
+        case .fraction:
+            return formatAsFraction(roundToFraction(value, denominator: 8))
+        case .half:
+            return formatDecimal(roundToNearest(value, increment: 0.5), maxFractionDigits: 1)
+        case .metric:
+            if abs(value) >= 10 {
+                return formatDecimal(value.rounded(), maxFractionDigits: 0)
+            }
+            return formatDecimal(roundToNearest(value, increment: 0.1), maxFractionDigits: 1)
+        case .decimal:
+            return formatDecimal(roundToNearest(value, increment: 0.01), maxFractionDigits: 2)
         }
-        return String(format: "%.2f", value)
-            .replacingOccurrences(of: #"\.?0+$"#, with: "", options: .regularExpression)
     }
 
     static func exportText(items: [GroceryListItem], recipeNames: [String]) -> String {
@@ -173,7 +186,7 @@ enum GroceryListMerger {
     }
 
     static func quantityText(for item: GroceryListItem) -> String {
-        let amount = formatAmount(item.amount)
+        let amount = formatAmount(item.amount, unit: item.unit)
         if amount.isEmpty && item.unit.isEmpty {
             return ""
         }
@@ -184,6 +197,89 @@ enum GroceryListMerger {
             return "\(amount) "
         }
         return "\(amount) \(item.unit) "
+    }
+
+    private enum RoundingStyle {
+        case fraction
+        case half
+        case metric
+        case decimal
+    }
+
+    private static func roundingStyle(for unit: String) -> RoundingStyle {
+        switch normalizeUnit(unit) {
+        case "cup", "tbsp", "tsp", "oz", "lb",
+             "pint", "pints", "pt",
+             "quart", "quarts", "qt",
+             "gallon", "gallons", "gal":
+            return .fraction
+        case "g", "kg", "ml", "l":
+            return .metric
+        case "", "piece", "clove", "slice", "egg", "eggs",
+             "can", "cans", "bunch", "head", "pinch":
+            return .half
+        default:
+            return .decimal
+        }
+    }
+
+    private static func roundToFraction(_ value: Double, denominator: Int) -> Double {
+        let scaled = (value * Double(denominator)).rounded()
+        return scaled / Double(denominator)
+    }
+
+    private static func roundToNearest(_ value: Double, increment: Double) -> Double {
+        guard increment > 0 else { return value }
+        return (value / increment).rounded() * increment
+    }
+
+    private static func formatAsFraction(_ value: Double) -> String {
+        let sign = value < 0 ? "-" : ""
+        let absolute = abs(value)
+        let whole = Int(absolute.rounded(.towardZero))
+        let remainder = absolute - Double(whole)
+
+        if remainder < 0.001 {
+            return "\(sign)\(whole)"
+        }
+
+        let eighths = Int((remainder * 8).rounded())
+        if eighths == 8 {
+            return "\(sign)\(whole + 1)"
+        }
+        if eighths == 0 {
+            return "\(sign)\(whole)"
+        }
+
+        let fraction = simplifiedFraction(numerator: eighths, denominator: 8)
+        if whole == 0 {
+            return "\(sign)\(fraction)"
+        }
+        return "\(sign)\(whole) \(fraction)"
+    }
+
+    private static func simplifiedFraction(numerator: Int, denominator: Int) -> String {
+        let divisor = gcd(numerator, denominator)
+        return "\(numerator / divisor)/\(denominator / divisor)"
+    }
+
+    private static func gcd(_ a: Int, _ b: Int) -> Int {
+        var x = abs(a)
+        var y = abs(b)
+        while y != 0 {
+            let remainder = x % y
+            x = y
+            y = remainder
+        }
+        return max(x, 1)
+    }
+
+    private static func formatDecimal(_ value: Double, maxFractionDigits: Int) -> String {
+        if value.truncatingRemainder(dividingBy: 1) == 0 {
+            return String(format: "%.0f", value)
+        }
+        let formatted = String(format: "%.\(maxFractionDigits)f", value)
+        return formatted.replacingOccurrences(of: #"\.?0+$"#, with: "", options: .regularExpression)
     }
 
     private static func isCombinable(amount: Double) -> Bool {

@@ -81,4 +81,38 @@ struct GroceryListMergerTests {
         #expect(text.contains("[ ] 3 tbsp olive oil"))
         #expect(text.contains("[x] salt (to taste)"))
     }
+
+    @Test func formatsKitchenFractionsLikeTheServingsScaler() {
+        #expect(GroceryListMerger.formatAmount(0.25, unit: "cup") == "1/4")
+        #expect(GroceryListMerger.formatAmount(1.5, unit: "lb") == "1 1/2")
+        #expect(GroceryListMerger.formatAmount(0.5, unit: "tbsp") == "1/2")
+        #expect(GroceryListMerger.quantityText(for: GroceryListItem(name: "lemon juice", amount: 0.25, unit: "cup")) == "1/4 cup ")
+        #expect(GroceryListMerger.quantityText(for: GroceryListItem(name: "chicken thighs", amount: 1.5, unit: "lb")) == "1 1/2 lb ")
+    }
+
+    @Test func exportTextUsesFractionAmounts() {
+        let text = GroceryListMerger.exportText(
+            items: [
+                GroceryListItem(name: "lemon juice", amount: 0.25, unit: "cup"),
+                GroceryListItem(name: "chicken thighs", amount: 1.5, unit: "lb", notes: ["boneless"])
+            ],
+            recipeNames: ["Lemon Herb Chicken"]
+        )
+
+        #expect(text.contains("[ ] 1/4 cup lemon juice"))
+        #expect(text.contains("[ ] 1 1/2 lb chicken thighs (boneless)"))
+    }
+
+    @Test func skipsManuallyRemovedItemsWhenRebuilding() {
+        let rebuilt = GroceryListMerger.mergePreservingChecks(
+            [
+                GroceryIngredientInput(name: "olive oil", amount: 2, unit: "tbsp", notes: nil, recipeName: "Chicken"),
+                GroceryIngredientInput(name: "garlic", amount: 3, unit: "cloves", notes: "minced", recipeName: "Chicken")
+            ],
+            previousItems: [],
+            excludingKeys: [GroceryListMerger.mergeKey(name: "olive oil", unit: "tbsp")]
+        )
+
+        #expect(rebuilt.map(\.name) == ["garlic"])
+    }
 }
