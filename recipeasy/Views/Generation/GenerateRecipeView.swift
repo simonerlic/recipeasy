@@ -1,37 +1,16 @@
 import SwiftUI
+import SwiftData
 import Foundation
-
-public enum APIEnv {
-    enum Keys {
-        static let apiKey = "OPENAI_API_KEY"
-    }
-
-    private static let infoDictionary: [String: Any] = {
-        guard let dict = Bundle.main.infoDictionary else {
-            fatalError("plist file not found" )
-        }
-        return dict
-    } ()
-
-    static let apiKey: String = {
-        guard let apiKeyString = APIEnv.infoDictionary[Keys.apiKey] as?
-                String else {
-            fatalError("API Key not set in plist")
-        }
-        return apiKeyString
-    }()
-    
-}
 
 struct GenerateRecipeView: View {
     @Environment(\.modelContext) private var modelContext
     @Environment(\.dismiss) private var dismiss
     @Environment(\.colorScheme) private var colorScheme
 
-    @AppStorage("OPENAI_API_KEY") private var userApiKey = ""
     @AppStorage("AI_PROVIDER", store: UserDefaults(suiteName: "group.dev.serlic.recipeasy"))
     private var selectedProvider: String = AIProviderType.openai.rawValue
     @StateObject private var subscriptionService = SubscriptionService.shared
+    @StateObject private var userAPIKeyStore = UserAPIKeyStore.shared
     
     @State private var prompt = ""
     @State private var isGenerating = false
@@ -46,40 +25,41 @@ struct GenerateRecipeView: View {
     
     @State private var currentSuggestions: [QuickSuggestion] = []
     
-    private let subscriberApiKey = APIEnv.apiKey
-    
+    private var providerType: AIProviderType {
+        AIProviderType(rawValue: selectedProvider) ?? .openai
+    }
+
     private var activeApiKey: String {
-        switch subscriptionService.subscriptionStatus {
-        case .subscribed:
-            return subscriberApiKey
-        case .notSubscribed:
-            return userApiKey
-        case .unknown:
-            Task {
-                await subscriptionService.updateSubscriptionStatus()
-            }
-            return userApiKey.isEmpty ? subscriberApiKey : userApiKey
-        }
+        APIAccess.activeAPIKey(
+            isSubscribed: subscriptionService.hasActiveSubscription,
+            userAPIKey: userAPIKeyStore.apiKey
+        )
+    }
+
+    private var needsSetup: Bool {
+        APIAccess.needsOpenAISetup(
+            provider: providerType,
+            isSubscribed: subscriptionService.hasActiveSubscription,
+            userAPIKey: userAPIKeyStore.apiKey
+        )
     }
     
     var body: some View {
         NavigationStack {
             ScrollView {
                 VStack(spacing: 24) {
-//                    if subscriptionService.subscriptionStatus == .notSubscribed && userApiKey.isEmpty {
-//                        APISetupView(
-//                            showingSettings: $showingSettings,
-//                            showingSubscription: $showingSubscription
-//                        )
-//                        .navigationTitle("Setup Required")
-//                    } else {
-                        if let recipe = generatedRecipe {
-                            recipeResultView(recipe)
-                        } else {
-                            promptBuilderView
-                            quickSuggestionsView
-                        }
-//                    }
+                    if needsSetup {
+                        APISetupView(
+                            showingSettings: $showingSettings,
+                            showingSubscription: $showingSubscription
+                        )
+                        .navigationTitle("Setup Required")
+                    } else if let recipe = generatedRecipe {
+                        recipeResultView(recipe)
+                    } else {
+                        promptBuilderView
+                        quickSuggestionsView
+                    }
                 }
                 .padding()
             }
@@ -395,8 +375,6 @@ private func generateRecipe() {
 
                 // Create the appropriate AI provider based on user selection
                 let provider: AIProvider
-                let providerType = AIProviderType(rawValue: selectedProvider) ?? .appleIntelligence
-
                 switch providerType {
                 case .openai:
                     provider = OpenAIProvider(apiKey: activeApiKey)

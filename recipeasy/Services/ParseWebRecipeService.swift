@@ -20,7 +20,7 @@ class ParseWebRecipeService {
         let cleanHTML = cleanHTML(html)
         
         let prompt = """
-        Extract the recipe from this HTML and format it as JSON. Ensure the difficulty is set accordingly. Here's the webpage content:
+        Extract the recipe from this HTML and format it as JSON. Set difficulty to Easy, Medium, or Hard. Here's the webpage content:
         
         \(cleanHTML)
         
@@ -29,7 +29,7 @@ class ParseWebRecipeService {
             "name": "Recipe name",
             "description": "Brief description",
             "cookingTimeMinutes": 30,
-            "difficulty": "easy|medium|hard",
+            "difficulty": "Easy",
             "ingredients": [
                 {
                     "name": "Ingredient name",

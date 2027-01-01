@@ -51,7 +51,6 @@ struct SubscriptionView: View {
                         
                         FeatureRow(icon: "sparkles", text: "Generate unlimited AI recipes")
                         FeatureRow(icon: "key.fill", text: "No API key required")
-                        FeatureRow(icon: "wand.and.stars", text: "Access to premium recipe templates")
                         FeatureRow(icon: "arrow.triangle.2.circlepath", text: "Free updates")
                     }
                     .padding()
