@@ -12,5 +12,5 @@ enum CookModeCopy {
     }
 
     static let completionTitle = "Dinner's ready"
-    static let completionMessage = "You cooked the whole recipe. Time to eat."
+    static let completionMessage = "Nice work."
 }

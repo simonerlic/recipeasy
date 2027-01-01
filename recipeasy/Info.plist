@@ -5,7 +5,7 @@
 	<key>ITSAppUsesNonExemptEncryption</key>
 	<false/>
 	<key>NSAlarmKitUsageDescription</key>
-	<string>Recipeasy uses timers so a cooking step can alert you when it is done, including on the Lock Screen.</string>
+	<string>Recipeasy uses timers to alert you when a cooking step is done.</string>
 	<key>NSSupportsLiveActivities</key>
 	<true/>
     <key>CFBundleURLTypes</key>

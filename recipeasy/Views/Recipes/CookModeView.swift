@@ -49,7 +49,7 @@ struct CookModeView: View {
                             RecipeEmptyState(
                                 systemImage: "frying.pan",
                                 title: "No steps yet",
-                                message: "Add a few steps to this recipe, then come back to cook."
+                                message: "Add steps, then cook."
                             )
                         }
 
