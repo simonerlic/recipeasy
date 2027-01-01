@@ -156,7 +156,7 @@ struct SubscriptionOption: View {
                 VStack(alignment: .leading) {
                     Text(product.displayName)
                         .font(.headline)
-                    Text(product.description)
+                    Text("Unlimited recipes")
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
                 }
