@@ -7,16 +7,17 @@
 
 
 import SwiftUI
+import SwiftData
 import UniformTypeIdentifiers
 
 struct PDFImportView: View {
     @Environment(\.modelContext) private var modelContext
     @Environment(\.dismiss) private var dismiss
     @Environment(\.colorScheme) private var colorScheme
-    @AppStorage("OPENAI_API_KEY") private var userApiKey = ""
     @AppStorage("AI_PROVIDER", store: UserDefaults(suiteName: "group.dev.serlic.recipeasy"))
     private var selectedProvider: String = AIProviderType.openai.rawValue
     @StateObject private var subscriptionService = SubscriptionService.shared
+    @StateObject private var userAPIKeyStore = UserAPIKeyStore.shared
     
     @State private var isShowingPDFPicker = false
     @State private var selectedPDFURL: URL?
@@ -26,16 +27,29 @@ struct PDFImportView: View {
     @State private var showingSubscription = false
     @State private var showingSettings = false
     
-    private let subscriberApiKey = APIEnv.apiKey
-    
+    private var providerType: AIProviderType {
+        AIProviderType(rawValue: selectedProvider) ?? .openai
+    }
+
     private var activeApiKey: String {
-        subscriptionService.hasActiveSubscription ? subscriberApiKey : userApiKey
+        APIAccess.activeAPIKey(
+            isSubscribed: subscriptionService.hasActiveSubscription,
+            userAPIKey: userAPIKeyStore.apiKey
+        )
+    }
+
+    private var needsSetup: Bool {
+        APIAccess.needsOpenAISetup(
+            provider: providerType,
+            isSubscribed: subscriptionService.hasActiveSubscription,
+            userAPIKey: userAPIKeyStore.apiKey
+        )
     }
     
     var body: some View {
         ScrollView {
             VStack(spacing: 24) {
-                if !subscriptionService.hasActiveSubscription && userApiKey.isEmpty {
+                if needsSetup {
                     APISetupView(
                         showingSettings: $showingSettings,
                         showingSubscription: $showingSubscription
@@ -50,10 +64,6 @@ struct PDFImportView: View {
                             .background(Color.blue.opacity(0.1))
                             .clipShape(Circle())
                         
-                        Text("Have a recipe in a PDF format that you love? Import it into Recipeasy here.")
-                            .multilineTextAlignment(.center)
-                            .foregroundStyle(.secondary)
-                            .padding(.horizontal)
                     }
                     .padding(.top)
                     
@@ -67,7 +77,7 @@ struct PDFImportView: View {
                             if isLoading {
                                 ProgressView()
                                     .tint(.white)
-                                Text("Generating Recipe...")
+                                Text("Importing...")
                             } else {
                                 Image(systemName: "doc.badge.plus")
                                 Text(selectedPDFURL == nil ? "Select PDF" : "Change PDF")
@@ -92,7 +102,7 @@ struct PDFImportView: View {
             }
             .padding()
         }
-        .navigationTitle("Import from PDF")
+        .navigationTitle(needsSetup ? "Unlock AI" : "Import from PDF")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .navigationBarLeading) {
@@ -127,10 +137,10 @@ struct PDFImportView: View {
                 showingError = true
             }
         }
-        .alert("Import Error", isPresented: $showingError) {
+        .alert("Couldn't import", isPresented: $showingError) {
             Button("OK", role: .cancel) { }
         } message: {
-            Text(error?.localizedDescription ?? "An unknown error occurred")
+            Text(error?.localizedDescription ?? "Something went wrong. Try again.")
         }
         .sheet(isPresented: $showingSubscription) {
             SubscriptionView()
@@ -149,8 +159,6 @@ struct PDFImportView: View {
         do {
             // Create the appropriate AI provider
             let provider: AIProvider
-            let providerType = AIProviderType(rawValue: selectedProvider) ?? .appleIntelligence
-
             switch providerType {
             case .openai:
                 provider = OpenAIProvider(apiKey: activeApiKey)

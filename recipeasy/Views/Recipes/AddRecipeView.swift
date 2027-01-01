@@ -96,14 +96,11 @@ struct AddRecipeView: View {
     @State private var currentIngredientUnit = ""
     @State private var currentIngredientNotes = ""
     
-    // Temporary recipe for managing relationships
-    @State private var temporaryRecipe: Recipe?
-    
     @State private var imageData: Data?
     
     var body: some View {
         Form {
-            Section(header: Text("Basic Info")) {
+            Section(header: Text("Recipe")) {
                 TextField("Recipe Name", text: $name)
                 TextField("Description", text: $recipeDescription, axis: .vertical)
                     .lineLimit(3...6)
@@ -132,7 +129,7 @@ struct AddRecipeView: View {
             }
             
             Section(header: Text("Image")) {
-                ImagePicker(imageData: $imageData, title: "Recipe Image")
+                ImagePicker(imageData: $imageData, title: "photo")
             }
             
             Section(header: Text("Details")) {
@@ -167,7 +164,6 @@ struct AddRecipeView: View {
                     for index in indices {
                         let ingredient = ingredients[index]
                         ingredients.remove(at: index)
-                        modelContext.delete(ingredient)
                     }
                 }
                 
@@ -191,7 +187,6 @@ struct AddRecipeView: View {
                     for index in indices {
                         let step = steps[index]
                         steps.remove(at: index)
-                        modelContext.delete(step)
                     }
                 }
                 
@@ -201,7 +196,7 @@ struct AddRecipeView: View {
             }
             
             Section(header: Text("Notes")) {
-                TextField("Recipe Notes", text: $notes, axis: .vertical)
+                TextField("Notes", text: $notes, axis: .vertical)
                     .lineLimit(3...6)
             }
         }
@@ -210,10 +205,6 @@ struct AddRecipeView: View {
         .toolbar {
             ToolbarItem(placement: .navigationBarLeading) {
                 Button("Cancel") {
-                    // Clean up any temporary data
-                    if let recipe = temporaryRecipe {
-                        modelContext.delete(recipe)
-                    }
                     dismiss()
                 }
             }
@@ -224,18 +215,6 @@ struct AddRecipeView: View {
                 .disabled(name.isEmpty)
             }
         }
-        .onAppear {
-            // Create a temporary recipe to manage relationships
-            let recipe = Recipe(
-                name: "Unfinished Recipe",
-                recipeDescription: "",
-                ingredients: [],
-                steps: [],
-                cookingTimeMinutes: 30
-            )
-            modelContext.insert(recipe)
-            temporaryRecipe = recipe
-        }
         .sheet(isPresented: $showingAddStep) {
             NavigationStack {
                 AddStepView(
@@ -243,8 +222,6 @@ struct AddRecipeView: View {
                     duration: $currentStepDuration,
                     notes: $currentStepNotes,
                     onSave: {
-                        guard let recipe = temporaryRecipe else { return }
-                        
                         let newStep = CookingStep(
                             orderIndex: steps.count,
                             stepDescription: currentStepDescription,
@@ -252,8 +229,6 @@ struct AddRecipeView: View {
                             notes: currentStepNotes.isEmpty ? nil : currentStepNotes,
                             imageData: imageData
                         )
-                        newStep.recipe = recipe
-                        modelContext.insert(newStep)
                         steps.append(newStep)
                         
                         // Reset input
@@ -274,8 +249,7 @@ struct AddRecipeView: View {
                     unit: $currentIngredientUnit,
                     notes: $currentIngredientNotes,
                     onSave: {
-                        guard let recipe = temporaryRecipe,
-                              let amount = Double(currentIngredientAmount) else { return }
+                        guard let amount = Double(currentIngredientAmount) else { return }
                         
                         let newIngredient = Ingredient(
                             name: currentIngredientName,
@@ -283,8 +257,6 @@ struct AddRecipeView: View {
                             unit: currentIngredientUnit,
                             notes: currentIngredientNotes.isEmpty ? nil : currentIngredientNotes
                         )
-                        newIngredient.recipe = recipe
-                        modelContext.insert(newIngredient)
                         ingredients.append(newIngredient)
                         
                         // Reset input
@@ -314,6 +286,14 @@ struct AddRecipeView: View {
             servings: servings
         )
         
+        for ingredient in ingredients {
+            ingredient.recipe = recipe
+            modelContext.insert(ingredient)
+        }
+        for step in steps {
+            step.recipe = recipe
+            modelContext.insert(step)
+        }
         modelContext.insert(recipe)
         
         // Update categories' recipes arrays
@@ -455,8 +435,8 @@ struct AddStepView: View {
     
     var body: some View {
         Form {
-            Section(header: Text("Image (Optional)")) {
-                ImagePicker(imageData: $imageData, title: "Step Image")
+            Section(header: Text("Photo")) {
+                ImagePicker(imageData: $imageData, title: "photo")
             }
             
             Section(header: Text("Details")) {
@@ -470,7 +450,7 @@ struct AddStepView: View {
                     label: "Duration"
                 )
                 
-                TextField("Step Notes (optional)", text: $notes, axis: .vertical)
+                TextField("Notes", text: $notes, axis: .vertical)
                     .lineLimit(2...4)
             }
         }

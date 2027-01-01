@@ -57,7 +57,7 @@ struct EditRecipeView: View {
     
     var body: some View {
         Form {
-            Section(header: Text("Basic Info")) {
+            Section(header: Text("Recipe")) {
                 TextField("Recipe Name", text: $name)
                 TextField("Description", text: $recipeDescription, axis: .vertical)
                     .lineLimit(3...6)
@@ -86,7 +86,7 @@ struct EditRecipeView: View {
             }
             
             Section(header: Text("Image")) {
-                ImagePicker(imageData: $imageData, title: "Recipe Image")
+                ImagePicker(imageData: $imageData, title: "photo")
             }
             
             Section(header: Text("Details")) {
@@ -155,7 +155,7 @@ struct EditRecipeView: View {
             }
             
             Section(header: Text("Notes")) {
-                TextField("Recipe Notes", text: $notes, axis: .vertical)
+                TextField("Notes", text: $notes, axis: .vertical)
                     .lineLimit(3...6)
             }
             
@@ -247,13 +247,13 @@ struct EditRecipeView: View {
             .presentationDetents([.medium])
             .presentationDragIndicator(.visible)
         }
-        .alert("Delete Recipe?", isPresented: $showingDeleteConfirmation) {
+        .alert("Delete recipe?", isPresented: $showingDeleteConfirmation) {
             Button("Cancel", role: .cancel) { }
             Button("Delete", role: .destructive) {
                 deleteRecipe()
             }
         } message: {
-            Text("Are you sure you want to delete this recipe? This action cannot be undone.")
+            Text("This cannot be undone.")
         }
     }
     

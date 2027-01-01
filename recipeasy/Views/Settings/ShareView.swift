@@ -15,7 +15,7 @@ struct ShareView: View {
     var body: some View {
         NavigationView {
             VStack(spacing: 20) {
-                Text("Share Recipe")
+                Text("Share")
                     .font(.title2.bold())
                     .padding(.top)
                 
@@ -27,7 +27,7 @@ struct ShareView: View {
                             image: recipe.imageData.map { Image(uiImage: UIImage(data: $0)!) } ?? Image(systemName: "fork.knife")
                         )
                     ) {
-                        Label("Share Recipe", systemImage: "square.and.arrow.up")
+                        Label("Share", systemImage: "square.and.arrow.up")
                             .font(.headline)
                             .padding()
                             .frame(maxWidth: .infinity)
@@ -41,9 +41,6 @@ struct ShareView: View {
                         .padding(.vertical)
                     
                     VStack(alignment: .leading, spacing: 12) {
-                        Text("Recipe Link:")
-                            .font(.headline)
-                        
                         Text(url.absoluteString)
                             .font(.system(.body, design: .monospaced))
                             .padding()

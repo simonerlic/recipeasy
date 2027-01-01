@@ -14,7 +14,7 @@ class SubscriptionService: ObservableObject {
         
     @Published var apiKey: String {
         didSet {
-            SharedDefaults.apiKey = apiKey
+            KeychainAPIKeyStore.save(apiKey)
         }
     }
     
@@ -33,7 +33,10 @@ class SubscriptionService: ObservableObject {
     }
     
     init() {
-        self.apiKey = SharedDefaults.apiKey
+        if !ProcessInfo.processInfo.arguments.contains("-UITestResetAPIKey") {
+            UserAPIKeyStore.migrateLegacyDefaultsIfNeeded()
+        }
+        self.apiKey = KeychainAPIKeyStore.read()
         
         transactionListener = listenForTransactions()
         
