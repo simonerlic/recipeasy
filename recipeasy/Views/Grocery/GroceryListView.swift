@@ -27,10 +27,10 @@ struct GroceryListView: View {
                 if store.items.isEmpty {
                     RecipeEmptyState(
                         systemImage: "cart",
-                        title: recipes.isEmpty ? "No recipes yet" : "Your list is empty",
+                        title: recipes.isEmpty ? "No recipes yet" : "List is empty",
                         message: recipes.isEmpty
-                            ? "Save a recipe first, then come back to build a shopping list."
-                            : "Choose one or more saved recipes and Recipeasy will merge the ingredients for you.",
+                            ? "Save a recipe, then come back."
+                            : "Pick recipes to add their ingredients.",
                         actionTitle: recipes.isEmpty ? nil : "Choose Recipes",
                         action: recipes.isEmpty ? nil : { showingRecipePicker = true }
                     )
@@ -223,7 +223,7 @@ struct GroceryRecipePickerView: View {
                     RecipeEmptyState(
                         systemImage: "book.closed",
                         title: "No recipes yet",
-                        message: "Save a recipe first to build a grocery list."
+                        message: "Save a recipe first."
                     )
                 } else {
                     ScrollView {
