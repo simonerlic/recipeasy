@@ -100,12 +100,6 @@ struct RecipeDetailView: View {
                     HStack(spacing: 8) {
                         TimeChip(minutes: recipe.cookingTimeMinutes)
                         DifficultyChip(recipe: recipe)
-                        RecipeChip(
-                            title: selectedServings == 1 ? "1 serving" : "\(selectedServings) servings",
-                            systemImage: "person.2.fill",
-                            tint: selectedServings == recipe.servings ? .gray : RecipeDesign.accent,
-                            filled: selectedServings != recipe.servings
-                        )
                     }
                     .padding(.top, recipe.imageData == nil ? -8 : -16)
                     
