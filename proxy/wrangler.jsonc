@@ -1,0 +1,32 @@
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "recipeasy-proxy",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-12-31",
+  "compatibility_flags": ["nodejs_compat"],
+  "observability": {
+    "enabled": true,
+    "logs": { "enabled": true, "head_sampling_rate": 1 },
+    "traces": { "enabled": true, "head_sampling_rate": 0.01 }
+  },
+  "secrets": {
+    "required": ["OPENAI_API_KEY"]
+  },
+  "kv_namespaces": [
+    {
+      "binding": "RATE_LIMITS",
+      // Replace with the ID from: npx wrangler kv namespace create RATE_LIMITS
+      "id": "REPLACE_WITH_RATE_LIMITS_KV_NAMESPACE_ID"
+    }
+  ],
+  "ratelimits": [
+    {
+      "name": "IP_RATE_LIMITER",
+      "namespace_id": "6514",
+      "simple": {
+        "limit": 120,
+        "period": 60
+      }
+    }
+  ]
+}
