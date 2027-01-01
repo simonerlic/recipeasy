@@ -79,7 +79,9 @@ final class UserAPIKeyStore: ObservableObject {
     }
 
     init(migrateLegacyDefaults: Bool = true) {
-        if migrateLegacyDefaults {
+        let shouldMigrate = migrateLegacyDefaults
+            && !ProcessInfo.processInfo.arguments.contains("-UITestResetAPIKey")
+        if shouldMigrate {
             Self.migrateLegacyDefaultsIfNeeded()
         }
         self.apiKey = KeychainAPIKeyStore.read()

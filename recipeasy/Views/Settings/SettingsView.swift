@@ -34,9 +34,9 @@ struct SettingsView: View {
                                     .clipShape(Circle())
                                 
                                 VStack(alignment: .leading, spacing: 4) {
-                                    Text("Subscribe to Recipeasy")
+                                    Text("Recipeasy Pro")
                                         .font(.headline)
-                                    Text("Generate unlimited AI recipes")
+                                    Text("Unlimited AI recipes")
                                         .font(.subheadline)
                                         .foregroundStyle(.secondary)
                                 }
@@ -58,18 +58,20 @@ struct SettingsView: View {
                                 .clipShape(Circle())
                             
                             VStack(alignment: .leading, spacing: 4) {
-                                Text("Your Subscription is Active")
+                                Text("Pro is on")
                                     .font(.headline)
-                                Text("Thanks for supporting the app!")
+                                Text("Thanks for supporting Recipeasy.")
                                     .font(.subheadline)
                                     .foregroundStyle(.secondary)
                             }
                         }
                     }
                 } footer: {
-                    Text("Please manage your subscription in the App Store")
-                        .font(.caption)
-                        .foregroundColor(.gray)
+                    if subscriptionService.hasActiveSubscription {
+                        Text("Manage in the App Store")
+                            .font(.caption)
+                            .foregroundColor(.gray)
+                    }
                 }
 
                 // AI Provider Selection
@@ -87,52 +89,21 @@ struct SettingsView: View {
                     }
                     .pickerStyle(.menu)
 
-                    // Show provider description
-                    if let providerType = AIProviderType(rawValue: selectedProvider) {
-                        Text(providerType.description)
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                    }
-
-                    // Show warning if Apple Intelligence is selected but not available
                     if selectedProvider == AIProviderType.appleIntelligence.rawValue {
                         #if canImport(FoundationModels)
                         if #available(iOS 26.0, *) {
-                            HStack(spacing: 8) {
-                                Image(systemName: "checkmark.circle.fill")
-                                    .foregroundStyle(.green)
-                                Text("Apple Intelligence is available on this device")
-                                    .font(.caption)
-                                    .foregroundStyle(.secondary)
-                            }
+                            Text("Runs on this iPhone. No API key.")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
                         } else {
-                            HStack(spacing: 8) {
-                                Image(systemName: "exclamationmark.triangle.fill")
-                                    .foregroundStyle(.orange)
-                                Text("Apple Intelligence requires iOS 26.0 or later. Please select OpenAI.")
-                                    .font(.caption)
-                                    .foregroundStyle(.orange)
-                            }
+                            appleIntelligenceUnavailableWarning
                         }
                         #else
-                        HStack(spacing: 8) {
-                            Image(systemName: "exclamationmark.triangle.fill")
-                                .foregroundStyle(.orange)
-                            VStack(alignment: .leading, spacing: 4) {
-                                Text("Apple Intelligence requires iOS 26.0 or later")
-                                    .font(.caption)
-                                    .foregroundStyle(.orange)
-                                Text("Available from June 2025. Please select OpenAI for now.")
-                                    .font(.caption2)
-                                    .foregroundStyle(.secondary)
-                            }
-                        }
+                        appleIntelligenceUnavailableWarning
                         #endif
                     }
                 } header: {
-                    Text("AI Generation")
-                } footer: {
-                    Text("Choose which AI service to use for recipe generation. Apple Intelligence runs on-device and doesn't require an API key.")
+                    Text("AI")
                 }
 
                 if !subscriptionService.hasActiveSubscription && selectedProvider == AIProviderType.openai.rawValue {
@@ -169,9 +140,9 @@ struct SettingsView: View {
                             }
                         }
                     } header: {
-                        Text("API Configuration")
+                        Text("OpenAI key")
                     } footer: {
-                        Text("Required for AI recipe generation if you're not subscribed. Your API key is stored in the Keychain on this device.")
+                        Text("Needed for OpenAI if you are not subscribed. The key stays in the Keychain on this device.")
                     }
                 }
                 
@@ -213,6 +184,16 @@ struct SettingsView: View {
             .sheet(isPresented: $showingSubscription) {
                 SubscriptionView()
             }
+        }
+    }
+
+    private var appleIntelligenceUnavailableWarning: some View {
+        HStack(spacing: 8) {
+            Image(systemName: "exclamationmark.triangle.fill")
+                .foregroundStyle(.orange)
+            Text("Needs iOS 26. Choose OpenAI for now.")
+                .font(.caption)
+                .foregroundStyle(.orange)
         }
     }
 }

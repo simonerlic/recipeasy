@@ -244,10 +244,7 @@ struct RecipeDetailView: View {
 extension RecipeDetailView {
     private func shareRecipe() {
         if let url = RecipeShareManager.createShareURL(for: recipe) {
-            let shareText = """
-            Check out this recipe for \(recipe.name)!
-            Open in Recipeasy: \(url.absoluteString)
-            """
+            let shareText = "\(recipe.name) on Recipeasy"
             isShowingShareSheet = true
             shareItems = [shareText]
         }

@@ -39,16 +39,37 @@ final class recipeasyUITests: XCTestCase {
             continueButton.tap()
         }
 
-        XCTAssertTrue(app.navigationBars["My Recipes"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.navigationBars["Recipes"].waitForExistence(timeout: 5))
         app.buttons["Add"].tap()
         XCTAssertTrue(app.buttons["AI Generator"].waitForExistence(timeout: 3))
         app.buttons["AI Generator"].tap()
 
-        let setupTitle = app.staticTexts["AI Generation Setup Required"]
+        let setupTitle = app.staticTexts["Unlock AI recipes"]
         XCTAssertTrue(setupTitle.waitForExistence(timeout: 5))
-        XCTAssertTrue(app.buttons["Subscribe Now"].exists)
-        XCTAssertTrue(app.buttons["Use My Own API Key"].exists)
-        XCTAssertFalse(app.buttons["Generate Recipe"].exists)
+        XCTAssertTrue(app.buttons["Subscribe"].exists)
+        XCTAssertTrue(app.buttons["Add API key"].exists)
+        XCTAssertFalse(app.buttons["Generate"].exists)
+    }
+
+    @MainActor
+    func testManualEntryDoesNotInsertPlaceholderRecipe() throws {
+        let app = XCUIApplication()
+        app.launch()
+
+        let continueButton = app.buttons["Continue"]
+        if continueButton.waitForExistence(timeout: 3) {
+            continueButton.tap()
+        }
+
+        XCTAssertTrue(app.navigationBars["Recipes"].waitForExistence(timeout: 5))
+        app.buttons["Add"].tap()
+        XCTAssertTrue(app.buttons["Manual Entry"].waitForExistence(timeout: 3))
+        app.buttons["Manual Entry"].tap()
+        XCTAssertTrue(app.navigationBars["New Recipe"].waitForExistence(timeout: 5))
+        app.buttons["Cancel"].tap()
+
+        XCTAssertTrue(app.navigationBars["Recipes"].waitForExistence(timeout: 5))
+        XCTAssertFalse(app.staticTexts["Unfinished Recipe"].exists)
     }
 
     @MainActor
