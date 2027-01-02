@@ -169,7 +169,7 @@ struct SettingsView: View {
                 // Version info section
                 Section {
                     VStack(alignment: .center, spacing: 4) {
-                        Text("Version 1.4.0")
+                        Text("Version 1.5.0")
                             .font(.caption2)
                             .foregroundStyle(.secondary)
                         Text("Made with ❤️ by Simon")
