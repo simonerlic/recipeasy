@@ -19,8 +19,6 @@
             <string>dev.serlic.recipeasy</string>
         </dict>
     </array>
-	<key>OPENAI_API_KEY</key>
-	<string>$(OPENAI_API_KEY)</string>
     <key>UTImportedTypeDeclarations</key>
     <array>
         <dict>

@@ -21,8 +21,24 @@ struct OpenAIConfiguration {
         temperature: 0.7
     )
 
+    static let subscriberProxy = OpenAIConfiguration(
+        endpoint: APIAccess.proxyEndpoint,
+        model: "gpt-6-luna",
+        reasoningEffort: "none",
+        temperature: 0.7
+    )
+
     func authorizationHeader(for apiKey: String) -> (field: String, value: String) {
         ("Authorization", "Bearer \(apiKey)")
+    }
+
+    func authHeader(for auth: OpenAIAuth) -> (field: String, value: String) {
+        switch auth {
+        case .apiKey(let apiKey):
+            return authorizationHeader(for: apiKey)
+        case .subscriberProof(let proof):
+            return (APIAccess.transactionHeader, proof)
+        }
     }
 }
 
@@ -107,12 +123,21 @@ enum OpenAIRequestBuilder {
         apiKey: String,
         configuration: OpenAIConfiguration = .default
     ) throws -> URLRequest {
-        var request = URLRequest(url: configuration.endpoint)
+        try makeRequest(prompt: prompt, auth: .apiKey(apiKey), configuration: configuration)
+    }
+
+    static func makeRequest(
+        prompt: String,
+        auth: OpenAIAuth,
+        configuration: OpenAIConfiguration? = nil
+    ) throws -> URLRequest {
+        let resolved = configuration ?? (auth.usesProxy ? .subscriberProxy : .default)
+        var request = URLRequest(url: resolved.endpoint)
         request.httpMethod = "POST"
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        let auth = configuration.authorizationHeader(for: apiKey)
-        request.setValue(auth.value, forHTTPHeaderField: auth.field)
-        request.httpBody = try JSONSerialization.data(withJSONObject: requestBody(prompt: prompt, configuration: configuration))
+        let header = resolved.authHeader(for: auth)
+        request.setValue(header.value, forHTTPHeaderField: header.field)
+        request.httpBody = try JSONSerialization.data(withJSONObject: requestBody(prompt: prompt, configuration: resolved))
         return request
     }
 }

@@ -135,6 +135,16 @@ struct OpenAIRequestBuilderTests {
         #expect(request.url?.absoluteString == "https://proxy.example.test/v1/recipes")
         #expect(request.value(forHTTPHeaderField: "Authorization") == "Bearer proxy-token")
     }
+
+    @Test func subscriberRequestUsesProxyAndTransactionHeader() throws {
+        let request = try OpenAIRequestBuilder.makeRequest(
+            prompt: "soup",
+            auth: .subscriberProof("header.payload.sig")
+        )
+        #expect(request.url?.absoluteString == "https://recipeasy-proxy.simonerlic.workers.dev/v1/chat/completions")
+        #expect(request.value(forHTTPHeaderField: "X-Recipeasy-Transaction") == "header.payload.sig")
+        #expect(request.value(forHTTPHeaderField: "Authorization") == nil)
+    }
 }
 
 struct RecipePreferencesTests {
@@ -159,27 +169,28 @@ struct RecipePreferencesTests {
 }
 
 struct APIAccessTests {
-    @Test func subscribersUseEmbeddedKey() {
-        let key = APIAccess.activeAPIKey(
+    @Test func subscribersUseProxyProof() {
+        let auth = APIAccess.auth(
             isSubscribed: true,
             userAPIKey: "user-key",
-            subscriberAPIKey: "subscriber-key"
+            transactionProof: "storekit-jws"
         )
-        #expect(key == "subscriber-key")
+        #expect(auth == .subscriberProof("storekit-jws"))
     }
 
     @Test func byokUsersUseTheirOwnKey() {
-        let key = APIAccess.activeAPIKey(
+        let auth = APIAccess.auth(
             isSubscribed: false,
             userAPIKey: "  user-key  ",
-            subscriberAPIKey: "subscriber-key"
+            transactionProof: "storekit-jws"
         )
-        #expect(key == "user-key")
+        #expect(auth == .apiKey("user-key"))
     }
 
     @Test func openAISetupRequiredWithoutSubscriptionOrKey() {
         #expect(APIAccess.needsOpenAISetup(provider: .openai, isSubscribed: false, userAPIKey: ""))
         #expect(!APIAccess.needsOpenAISetup(provider: .openai, isSubscribed: false, userAPIKey: "sk-user"))
+        #expect(!APIAccess.needsOpenAISetup(provider: .openai, isSubscribed: true, userAPIKey: ""))
         #expect(!APIAccess.needsOpenAISetup(provider: .appleIntelligence, isSubscribed: false, userAPIKey: ""))
     }
 }
@@ -220,6 +231,28 @@ struct OpenAIResponseMapperTests {
             }
         } catch {
             Issue.record("Unexpected error \(error)")
+        }
+    }
+
+    @Test func mapsProxyErrorsToFriendlyCopy() {
+        let cases: [(Int, AIProviderError)] = [
+            (401, .subscriptionProofInvalid),
+            (402, .subscriptionInactive),
+            (429, .rateLimited),
+            (400, .requestRejected),
+            (413, .requestTooLarge)
+        ]
+
+        for (status, expected) in cases {
+            do {
+                try OpenAIResponseMapper.validate(statusCode: status, data: Data(), usesProxy: true)
+                Issue.record("Expected proxy error for \(status)")
+            } catch let error as AIProviderError {
+                #expect(error.errorDescription == expected.errorDescription)
+                #expect(!(error.errorDescription ?? "").contains("—"))
+            } catch {
+                Issue.record("Unexpected error \(error)")
+            }
         }
     }
 }
@@ -281,12 +314,60 @@ struct OpenAIProviderNetworkTests {
         #expect(MockURLProtocol.requestCount == 1)
     }
 
+    @Test func subscriberCallsProxyWithTransactionHeader() async throws {
+        MockURLProtocol.reset()
+        MockURLProtocol.handlers = [
+            { request in
+                #expect(request.url?.absoluteString == "https://recipeasy-proxy.simonerlic.workers.dev/v1/chat/completions")
+                #expect(request.value(forHTTPHeaderField: "X-Recipeasy-Transaction") == "storekit-jws")
+                #expect(request.value(forHTTPHeaderField: "Authorization") == nil)
+                return (200, Self.successPayload)
+            }
+        ]
+
+        let recipe = try await Self.makeSubscriberProvider().generateRecipe(prompt: "pasta")
+        #expect(recipe.name == "Tomato Pasta")
+        #expect(MockURLProtocol.requestCount == 1)
+    }
+
+    @Test func subscriberMapsProxyUnauthorizedWithoutRetry() async {
+        MockURLProtocol.reset()
+        MockURLProtocol.handlers = [
+            { _ in (401, Data()) },
+            { _ in (200, Self.successPayload) }
+        ]
+
+        do {
+            _ = try await Self.makeSubscriberProvider().generateRecipe(prompt: "pasta")
+            Issue.record("Expected subscription proof error")
+        } catch let error as AIProviderError {
+            guard case .subscriptionProofInvalid = error else {
+                Issue.record("Expected subscriptionProofInvalid, got \(error)")
+                return
+            }
+        } catch {
+            Issue.record("Unexpected error \(error)")
+        }
+        #expect(MockURLProtocol.requestCount == 1)
+    }
+
     private static func makeProvider() -> OpenAIProvider {
         let configuration = URLSessionConfiguration.ephemeral
         configuration.protocolClasses = [MockURLProtocol.self]
         let session = URLSession(configuration: configuration)
         return OpenAIProvider(
             apiKey: "sk-test",
+            session: session,
+            retryDelayNanoseconds: 0
+        )
+    }
+
+    private static func makeSubscriberProvider() -> OpenAIProvider {
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.protocolClasses = [MockURLProtocol.self]
+        let session = URLSession(configuration: configuration)
+        return OpenAIProvider(
+            auth: .subscriberProof("storekit-jws"),
             session: session,
             retryDelayNanoseconds: 0
         )

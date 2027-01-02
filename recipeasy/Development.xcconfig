@@ -2,8 +2,3 @@
 //  Development.xcconfig
 //  recipeasy
 //
-//  Created by Simon Erlic on 2024-11-21.
-//
-
-#include "Secrets.xcconfig"
-#include? "Secrets.local.xcconfig"

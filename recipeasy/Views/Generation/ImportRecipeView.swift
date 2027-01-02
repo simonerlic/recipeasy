@@ -30,13 +30,6 @@ struct ImportRecipeView: View {
         AIProviderType(rawValue: selectedProvider) ?? .openai
     }
 
-    private var activeApiKey: String {
-        APIAccess.activeAPIKey(
-            isSubscribed: subscriptionService.hasActiveSubscription,
-            userAPIKey: userAPIKeyStore.apiKey
-        )
-    }
-
     private var needsSetup: Bool {
         APIAccess.needsOpenAISetup(
             provider: providerType,
@@ -201,11 +194,20 @@ struct ImportRecipeView: View {
                 throw URLRecipeError.parsingError
             }
 
+            await subscriptionService.updateSubscriptionStatus()
+
             // Create the appropriate AI provider
             let provider: AIProvider
             switch providerType {
             case .openai:
-                provider = OpenAIProvider(apiKey: activeApiKey)
+                let proof = subscriptionService.hasActiveSubscription
+                    ? await subscriptionService.currentSubscriptionProof()
+                    : nil
+                provider = APIAccess.makeOpenAIProvider(
+                    isSubscribed: subscriptionService.hasActiveSubscription,
+                    userAPIKey: userAPIKeyStore.apiKey,
+                    transactionProof: proof
+                )
             case .appleIntelligence:
                 provider = AppleIntelligenceProvider()
             }

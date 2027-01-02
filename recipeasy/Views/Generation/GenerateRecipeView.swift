@@ -29,13 +29,6 @@ struct GenerateRecipeView: View {
         AIProviderType(rawValue: selectedProvider) ?? .openai
     }
 
-    private var activeApiKey: String {
-        APIAccess.activeAPIKey(
-            isSubscribed: subscriptionService.hasActiveSubscription,
-            userAPIKey: userAPIKeyStore.apiKey
-        )
-    }
-
     private var needsSetup: Bool {
         APIAccess.needsOpenAISetup(
             provider: providerType,
@@ -377,7 +370,14 @@ private func generateRecipe() {
                 let provider: AIProvider
                 switch providerType {
                 case .openai:
-                    provider = OpenAIProvider(apiKey: activeApiKey)
+                    let proof = subscriptionService.hasActiveSubscription
+                        ? await subscriptionService.currentSubscriptionProof()
+                        : nil
+                    provider = APIAccess.makeOpenAIProvider(
+                        isSubscribed: subscriptionService.hasActiveSubscription,
+                        userAPIKey: userAPIKeyStore.apiKey,
+                        transactionProof: proof
+                    )
                 case .appleIntelligence:
                     provider = AppleIntelligenceProvider()
                 }
@@ -387,6 +387,8 @@ private func generateRecipe() {
                     let errorMessage: String
                     if providerType == .appleIntelligence {
                         errorMessage = "Apple Intelligence isn't available. Choose OpenAI in Settings."
+                    } else if subscriptionService.hasActiveSubscription {
+                        errorMessage = "Couldn't verify your subscription. Restore purchases and try again."
                     } else {
                         errorMessage = "Add an API key in Settings, or subscribe."
                     }

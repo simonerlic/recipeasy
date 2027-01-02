@@ -16,6 +16,7 @@ enum SampleRecipeSeeder {
 
     @MainActor
     static func seedIfNeeded(in context: ModelContext) {
+        #if DEBUG
         guard ProcessInfo.processInfo.arguments.contains(launchArgument) else { return }
         guard !didSeed else { return }
         didSeed = true
@@ -42,6 +43,7 @@ enum SampleRecipeSeeder {
         insertChicken(in: context)
         insertRice(in: context)
         try? context.save()
+        #endif
     }
 
     private static func isCompleteChicken(_ recipe: Recipe) -> Bool {

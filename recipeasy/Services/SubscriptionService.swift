@@ -150,6 +150,24 @@ class SubscriptionService: ObservableObject {
     var hasActiveSubscription: Bool {
         subscriptionStatus == .subscribed
     }
+
+    /// StoreKit 2 JWS for the current Recipeasy Pro entitlement.
+    func currentSubscriptionProof() async -> String? {
+        for await result in Transaction.currentEntitlements {
+            do {
+                let transaction = try checkVerified(result)
+                guard transaction.productID == APIAccess.subscriptionProductID else { continue }
+                guard transaction.revocationDate == nil else { continue }
+                if let expires = transaction.expirationDate, expires <= Date() {
+                    continue
+                }
+                return result.jwsRepresentation
+            } catch {
+                print("Failed to read subscription proof: \(error)")
+            }
+        }
+        return nil
+    }
 }
 
 enum StoreError: Error {
