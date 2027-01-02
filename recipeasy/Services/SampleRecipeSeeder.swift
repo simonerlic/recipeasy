@@ -12,36 +12,55 @@ import SwiftData
 enum SampleRecipeSeeder {
     static let launchArgument = "-SeedSampleRecipes"
     static let sampleName = "Lemon Herb Chicken"
+    private static var didSeed = false
 
     @MainActor
     static func seedIfNeeded(in context: ModelContext) {
         guard ProcessInfo.processInfo.arguments.contains(launchArgument) else { return }
+        guard !didSeed else { return }
+        didSeed = true
 
         let descriptor = FetchDescriptor<Recipe>()
         let existing = (try? context.fetch(descriptor)) ?? []
-        let chickenReady = existing.contains { $0.name == sampleName && $0.ingredients.count >= 6 }
-        let riceReady = existing.contains { $0.name == "Garlic Butter Rice" }
-
-        if let recipe = existing.first(where: { $0.name == sampleName }) {
-            refreshSampleSteps(on: recipe, in: context)
-        }
+        let chicken = existing.first { $0.name == sampleName }
+        let rice = existing.first { $0.name == "Garlic Butter Rice" }
+        let chickenReady = chicken.map(isCompleteChicken) ?? false
+        let riceReady = rice.map(isCompleteRice) ?? false
 
         if chickenReady && riceReady {
+            if let chicken {
+                refreshSampleSteps(on: chicken, in: context)
+            }
             return
         }
 
-        if !chickenReady {
-            for recipe in existing where recipe.name == sampleName {
-                context.delete(recipe)
-            }
-            insertChicken(in: context)
+        // A previous seed can leave sample ingredients or steps on the wrong recipe.
+        // Replace only the sample recipes so a fresh launch stays consistent.
+        for recipe in existing where recipe.name == sampleName || recipe.name == "Garlic Butter Rice" {
+            context.delete(recipe)
         }
-
-        if !riceReady {
-            insertRice(in: context)
-        }
-
+        insertChicken(in: context)
+        insertRice(in: context)
         try? context.save()
+    }
+
+    private static func isCompleteChicken(_ recipe: Recipe) -> Bool {
+        let names = Set(recipe.ingredients.map(\.name))
+        let steps = recipe.steps.map(\.stepDescription)
+        return recipe.ingredients.count == 7
+            && names.contains("chicken thighs")
+            && names.contains("chicken broth")
+            && !names.contains("rice")
+            && steps == sampleSteps().map(\.stepDescription)
+    }
+
+    private static func isCompleteRice(_ recipe: Recipe) -> Bool {
+        let names = Set(recipe.ingredients.map(\.name))
+        return recipe.ingredients.count == 5
+            && names.contains("rice")
+            && names.contains("butter")
+            && recipe.steps.count == 1
+            && recipe.steps.first?.stepDescription == "Simmer rice until tender."
     }
 
     @MainActor
