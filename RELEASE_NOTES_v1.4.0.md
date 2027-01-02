@@ -72,24 +72,14 @@ Polished interface throughout the app:
 
 What's New in Version 1.4.0:
 
-AI PROVIDER SELECTION
-Choose your preferred AI service! Switch between OpenAI and the upcoming Apple Intelligence (iOS 26+) for recipe generation. Apple Intelligence offers on-device, privacy-focused AI with no internet connection required.
+AI provider
+Pick OpenAI or Apple Intelligence.
 
-ENHANCED DATA PROTECTION
-We've completely overhauled our data storage system to ensure your recipes are safe during app updates. No more crashes or lost recipes when updating!
+Safer updates
+Recipes stay put when the app updates.
 
-UI IMPROVEMENTS
-• Better recipe card visibility in light mode
-• Cleaner settings interface
-• Improved visual consistency throughout the app
-
-UNDER THE HOOD
-• Modernized data architecture for improved reliability
-• Faster app performance
-• Better error handling
-• Future-ready for upcoming iOS features
-
-Thank you for using Recipeasy! We're committed to making it the best recipe app for your needs.
+Clearer design
+Easier to read in light mode.
 
 ---
 

@@ -11,12 +11,12 @@
 import Foundation
 import SwiftData
 
-// Type aliases pointing to the current schema version (V2)
-typealias Recipe = RecipeSchemaV2.Recipe
-typealias Ingredient = RecipeSchemaV2.Ingredient
-typealias CookingStep = RecipeSchemaV2.CookingStep
-typealias RecipeAttempt = RecipeSchemaV2.RecipeAttempt
-typealias DifficultyLevel = RecipeSchemaV2.DifficultyLevel
+// Type aliases pointing to the current schema version (V3)
+typealias Recipe = RecipeSchemaV3.Recipe
+typealias Ingredient = RecipeSchemaV3.Ingredient
+typealias CookingStep = RecipeSchemaV3.CookingStep
+typealias RecipeAttempt = RecipeSchemaV3.RecipeAttempt
+typealias DifficultyLevel = RecipeSchemaV3.DifficultyLevel
 
 // Note: Category is not aliased here because it has its own file
 // The extensions for Hashable are already defined in RecipeSchemaV2.swift

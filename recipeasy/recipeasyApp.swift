@@ -15,15 +15,26 @@ struct recipeasyApp: App {
     @StateObject private var deepLinkHandler = DeepLinkHandler()
 
     init() {
+        if ProcessInfo.processInfo.arguments.contains("-UITestResetAPIKey") {
+            KeychainAPIKeyStore.delete()
+            SharedDefaults.apiKey = ""
+            SharedDefaults.groupDefaults?.synchronize()
+            UserDefaults.standard.set("", forKey: SharedDefaults.apiKeyKey)
+            UserDefaults.standard.removeObject(forKey: SharedDefaults.apiKeyKey)
+            UserDefaults.standard.synchronize()
+            UserDefaults(suiteName: "group.dev.serlic.recipeasy")?.set(AIProviderType.openai.rawValue, forKey: "AI_PROVIDER")
+        } else {
+            UserAPIKeyStore.migrateLegacyDefaultsIfNeeded()
+        }
+
         do {
             // Use versioned schema to prevent data loss on future updates
-            // SwiftData will automatically migrate from the existing unversioned schema
-            let schema = Schema(versionedSchema: RecipeSchemaV2.self)
+            let schema = Schema(versionedSchema: RecipeSchemaV3.self)
             let modelConfiguration = ModelConfiguration(schema: schema)
 
-            self.sharedModelContainer = try ModelContainer(
-                for: schema,
-                configurations: modelConfiguration
+            self.sharedModelContainer = try Self.makeModelContainer(
+                schema: schema,
+                configuration: modelConfiguration
             )
         } catch {
             // Log the error for debugging
@@ -33,12 +44,12 @@ struct recipeasyApp: App {
             // This should only happen in extreme cases
             do {
                 print("⚠️ Attempting to create fresh ModelContainer...")
-                let schema = Schema(versionedSchema: RecipeSchemaV2.self)
+                let schema = Schema(versionedSchema: RecipeSchemaV3.self)
                 let modelConfiguration = ModelConfiguration(schema: schema)
 
-                self.sharedModelContainer = try ModelContainer(
-                    for: schema,
-                    configurations: modelConfiguration
+                self.sharedModelContainer = try Self.makeModelContainer(
+                    schema: schema,
+                    configuration: modelConfiguration
                 )
                 print("✅ Fresh ModelContainer created successfully")
             } catch {
@@ -47,8 +58,32 @@ struct recipeasyApp: App {
             }
         }
 
+        SampleRecipeSeeder.seedIfNeeded(in: sharedModelContainer.mainContext)
+
         Task {
             await SubscriptionService.shared.updateSubscriptionStatus()
+        }
+    }
+
+    /// Opens the versioned store, preferring the lightweight V2 → V3 plan.
+    /// Stores created before a migration plan existed can still migrate
+    /// automatically when reopened with the current schema.
+    private static func makeModelContainer(
+        schema: Schema,
+        configuration: ModelConfiguration
+    ) throws -> ModelContainer {
+        do {
+            return try ModelContainer(
+                for: schema,
+                migrationPlan: RecipeMigrationPlan.self,
+                configurations: configuration
+            )
+        } catch {
+            print("⚠️ Staged migration unavailable (\(error)); opening with lightweight schema migration")
+            return try ModelContainer(
+                for: schema,
+                configurations: configuration
+            )
         }
     }
     
@@ -94,42 +129,31 @@ extension recipeasyApp: WhatsNewCollectionProvider {
     var whatsNewCollection: WhatsNewCollection {
         WhatsNew(
             version: "1.1.0",
-            title: .init(
-                text: .init(
-                    "What's New in\n"                    + AttributedString(
-                        "Recipeasy",
-                        attributes: .foregroundColor(.cyan)
-                    )
-                )
-            ),
+            title: "What's New",
             features: [
                 .init(
                     image: .init(
                         systemName: "clock.circle",
                         foregroundColor: .cyan
                     ),
-                    title: "Hourly Homescreen Widgets",
-                    subtitle: .init(
-                        try! AttributedString(
-                            markdown: "See your favourite recipes on your device's home screen with widgets!"
-                        )
-                    )
+                    title: "Widgets",
+                    subtitle: "A random recipe on your Home Screen."
                 ),
                 .init(
                     image: .init(
                         systemName: "printer.fill",
                         foregroundColor: .cyan
                     ),
-                    title: "Recipe Printouts",
-                    subtitle: "Share your favourite recipes with friends and family via printable PDFs."
+                    title: "Print recipes",
+                    subtitle: "Make a PDF to share."
                 ),
                 .init(
                     image: .init(
                         systemName: "wand.and.stars",
                         foregroundColor: .cyan
                     ),
-                    title: "Overhauled Recipe Generation",
-                    subtitle: "Streamlined recipe generation prompts to ensure a more consistent experience."
+                    title: "Better generation",
+                    subtitle: "More consistent recipes."
                 )
             ],
             primaryAction: .init(
@@ -144,46 +168,31 @@ extension recipeasyApp: WhatsNewCollectionProvider {
         )
         WhatsNew(
             version: "1.3.0",
-            title: .init(
-                text: .init(
-                    "What's New in\n"                    + AttributedString(
-                        "Recipeasy",
-                        attributes: .foregroundColor(.cyan)
-                    )
-                )
-            ),
+            title: "What's New",
             features: [
                 .init(
                     image: .init(
                         systemName: "folder",
                         foregroundColor: .cyan
                     ),
-                    title: "Recipe Collections",
-                    subtitle: .init(
-                        try! AttributedString(
-                            markdown: "Organize your recipes in easy-to-sort collections"
-                        )
-                    )
+                    title: "Collections",
+                    subtitle: "Group recipes your way."
                 ),
                 .init(
                     image: .init(
                         systemName: "magnifyingglass",
                         foregroundColor: .cyan
                     ),
-                    title: "Recipe Searching",
-                    subtitle: .init(
-                        try! AttributedString(
-                            markdown: "Search your recipes by title, description, or ingredients"
-                        )
-                    )
+                    title: "Search",
+                    subtitle: "Find recipes by name or ingredient."
                 ),
                 .init(
                     image: .init(
                         systemName: "square.and.arrow.down",
                         foregroundColor: .cyan
                     ),
-                    title: "Import from PDF",
-                    subtitle: "Import recipes from PDFs directly into Recipeasy"
+                    title: "Import PDFs",
+                    subtitle: "Add a recipe from a PDF."
                 )
             ],
             primaryAction: .init(
@@ -198,42 +207,78 @@ extension recipeasyApp: WhatsNewCollectionProvider {
         )
         WhatsNew(
             version: "1.4.0",
-            title: .init(
-                text: .init(
-                    "What's New in\n"                    + AttributedString(
-                        "Recipeasy",
-                        attributes: .foregroundColor(.cyan)
-                    )
-                )
-            ),
+            title: "What's New",
             features: [
                 .init(
                     image: .init(
                         systemName: "cpu.fill",
                         foregroundColor: .cyan
                     ),
-                    title: "AI Provider Selection",
-                    subtitle: .init(
-                        try! AttributedString(
-                            markdown: "Choose between OpenAI and Apple Intelligence for recipe generation. Apple Intelligence provides on-device, privacy-focused AI (iOS 26+)"
-                        )
-                    )
+                    title: "AI provider",
+                    subtitle: "Pick OpenAI or Apple Intelligence."
                 ),
                 .init(
                     image: .init(
                         systemName: "shield.checkered",
                         foregroundColor: .cyan
                     ),
-                    title: "Enhanced Data Protection",
-                    subtitle: "Your recipes are now safer than ever with improved data persistence. No more crashes or data loss when updating the app!"
+                    title: "Safer updates",
+                    subtitle: "Recipes stay put when the app updates."
                 ),
                 .init(
                     image: .init(
                         systemName: "sparkles",
                         foregroundColor: .cyan
                     ),
-                    title: "UI Refinements",
-                    subtitle: "Polished interface with better card visibility in light mode, cleaner settings page, and improved visual consistency throughout the app."
+                    title: "Clearer design",
+                    subtitle: "Easier to read in light mode."
+                )
+            ],
+            primaryAction: .init(
+                hapticFeedback: {
+                    #if os(iOS)
+                    .notification(.success)
+                    #else
+                    nil
+                    #endif
+                }()
+            )
+        )
+        WhatsNew(
+            version: "1.5.0",
+            title: "What's New",
+            features: [
+                .init(
+                    image: .init(
+                        systemName: "sparkles",
+                        foregroundColor: .cyan
+                    ),
+                    title: "Smarter recipes",
+                    subtitle: "Powered by a newer AI model."
+                ),
+                .init(
+                    image: .init(
+                        systemName: "person.2",
+                        foregroundColor: .cyan
+                    ),
+                    title: "Servings",
+                    subtitle: "Scale any recipe up or down."
+                ),
+                .init(
+                    image: .init(
+                        systemName: "cart",
+                        foregroundColor: .cyan
+                    ),
+                    title: "Grocery list",
+                    subtitle: "Turn recipes into one shopping list."
+                ),
+                .init(
+                    image: .init(
+                        systemName: "flame",
+                        foregroundColor: .cyan
+                    ),
+                    title: "Cook mode",
+                    subtitle: "Step by step, with tap-to-start timers."
                 )
             ],
             primaryAction: .init(

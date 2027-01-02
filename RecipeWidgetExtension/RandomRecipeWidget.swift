@@ -35,8 +35,8 @@ struct Provider: @preconcurrency TimelineProvider {
 
     func placeholder(in context: Context) -> RandomRecipeEntry {
         RandomRecipeEntry(date: Date(), recipe: Recipe(
-            name: "Loading Recipe...",
-            recipeDescription: "Your random recipe will appear here",
+            name: "Recipe",
+            recipeDescription: "Open Recipeasy to add one.",
             cookingTimeMinutes: 30,
             difficulty: .medium
         ))
@@ -97,7 +97,6 @@ struct RandomRecipeWidgetEntryView: View {
     }
 }
 
-@main
 struct RandomRecipeWidget: Widget {
     let kind: String = "RandomRecipeWidget"
 
@@ -112,8 +111,8 @@ struct RandomRecipeWidget: Widget {
                     .background()
             }
         }
-        .configurationDisplayName("Random Recipe")
-        .description("Displays a random recipe from your collection.")
+        .configurationDisplayName("Random recipe")
+        .description("A recipe from your collection.")
         .supportedFamilies([.systemSmall, .systemMedium])
     }
 }

@@ -20,28 +20,13 @@ struct NewRecipeSelectorView: View {
         NavigationStack {
             ScrollView {
                 VStack(spacing: 24) {
-                    VStack(spacing: 16) {
-                        Image(systemName: "plus.circle.fill")
-                            .font(.system(size: 48))
-                            .foregroundStyle(.blue)
-                            .padding(.top)
-                        
-                        Text("Create New Recipe")
-                            .font(.title2.bold())
-                        
-                        Text("Choose how you'd like to create your recipe")
-                            .multilineTextAlignment(.center)
-                            .foregroundStyle(.secondary)
-                            .padding(.horizontal, 16)
-                    }
-                    
                     VStack(alignment: .leading, spacing: 16) {
                         // Manual Entry Option
                         Button(action: { showingManualEntry = true }) {
                             RecipeCreationOptionCard(
                                 icon: "square.and.pencil",
                                 title: "Manual Entry",
-                                description: "Create a recipe from scratch with your own ingredients and steps",
+                                description: "Type it in yourself",
                                 color: .blue
                             )
                         }
@@ -52,7 +37,7 @@ struct NewRecipeSelectorView: View {
                             RecipeCreationOptionCard(
                                 icon: "wand.and.stars",
                                 title: "AI Generator",
-                                description: "Let AI help you create a recipe based on your preferences",
+                                description: "Describe a dish",
                                 color: .purple
                             )
                         }
@@ -63,7 +48,7 @@ struct NewRecipeSelectorView: View {
                             RecipeCreationOptionCard(
                                 icon: "link",
                                 title: "Import from Website",
-                                description: "Import a recipe directly from your favorite cooking websites",
+                                description: "Paste a link",
                                 color: .green
                             )
                         }

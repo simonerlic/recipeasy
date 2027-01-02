@@ -15,6 +15,7 @@ struct ContentView: View {
     @State private var selectedCategory: Category?
     @State private var showingSettings = false
     @State private var showingCategories = false
+    @State private var showingGroceryList = false
     @State private var addRecipeSheet: AddRecipeSheet?
     @State private var showingImportModal = false
     @StateObject private var subscriptionService = SubscriptionService.shared
@@ -65,7 +66,7 @@ struct ContentView: View {
                     HStack {
                         Image(systemName: "magnifyingglass")
                             .foregroundStyle(.secondary)
-                        TextField("Search recipes...", text: $searchText)
+                        TextField("Search", text: $searchText)
                             .textFieldStyle(.plain)
                         
                         if !searchText.isEmpty {
@@ -95,18 +96,31 @@ struct ContentView: View {
                     }
                     
                     // Recipes
-                    LazyVStack(spacing: 16) {
-                        ForEach(filteredRecipes) { recipe in
-                            NavigationLink(value: recipe.id) {
-                                RecipeCard(recipe: recipe)
+                    if filteredRecipes.isEmpty {
+                        VStack(spacing: 8) {
+                            Text(searchText.isEmpty ? "No recipes yet" : "No matches")
+                                .font(.title3.bold())
+                            if searchText.isEmpty {
+                                Text("Add one with +.")
+                                    .foregroundStyle(.secondary)
                             }
-                            .buttonStyle(PlainButtonStyle())
                         }
+                        .frame(maxWidth: .infinity)
+                        .padding(.top, 48)
+                    } else {
+                        LazyVStack(spacing: 16) {
+                            ForEach(filteredRecipes) { recipe in
+                                NavigationLink(value: recipe.id) {
+                                    RecipeCard(recipe: recipe)
+                                }
+                                .buttonStyle(PlainButtonStyle())
+                            }
+                        }
+                        .padding()
                     }
-                    .padding()
                 }
             }
-            .navigationTitle("My Recipes")
+            .navigationTitle("Recipes")
             .navigationDestination(for: UUID.self) { recipeId in
                 if let recipe = filteredRecipes.first(where: { recipe in recipe.id == recipeId }) {
                     RecipeDetailView(recipe: recipe)
@@ -121,11 +135,21 @@ struct ContentView: View {
                         Button(action: { showingCategories = true }) {
                             Label("Manage Categories", systemImage: "folder")
                         }
+                        Button(action: { showingGroceryList = true }) {
+                            Label("Grocery List", systemImage: "cart")
+                        }
                     } label: {
                         Image(systemName: "ellipsis.circle")
                     }
                 }
                 
+                ToolbarItem(placement: .navigationBarTrailing) {
+                    Button(action: { showingGroceryList = true }) {
+                        Image(systemName: "cart")
+                    }
+                    .accessibilityLabel("Grocery List")
+                }
+
                 ToolbarItem(placement: .navigationBarTrailing) {
                     Menu {
                         Button(action: { addRecipeSheet = .manual }) {
@@ -136,13 +160,13 @@ struct ContentView: View {
                         }
                         Menu {
                             Button(action: { showingImportModal = true }) {
-                                Label("Recipe Website", systemImage: "link")
+                                Label("Website", systemImage: "link")
                             }
                             Button(action: { addRecipeSheet = .pdf }) {
-                                Label("PDF Document", systemImage: "doc.text")
+                                Label("PDF", systemImage: "doc.text")
                             }
                         } label: {
-                            Label("Import from...", systemImage: "square.and.arrow.down")
+                            Label("Import", systemImage: "square.and.arrow.down")
                         }
                     } label: {
                         Image(systemName: "plus")
@@ -170,6 +194,9 @@ struct ContentView: View {
                     CategoryManagementView()
                 }
             }
+            .sheet(isPresented: $showingGroceryList) {
+                GroceryListView(initialRecipes: filteredRecipes)
+            }
             .sheet(isPresented: $showingImportModal) {
                 NavigationStack {
                     ImportRecipeView(initialURL: deepLinkHandler.showingImportURL)
@@ -186,12 +213,15 @@ struct ContentView: View {
                 showingImportModal = newValue
             }
             .whatsNewSheet()
+            .onAppear {
+                SampleRecipeSeeder.seedIfNeeded(in: modelContext)
+            }
         }
     }
     
     private func categoryButton(_ category: Category?) -> some View {
         Button(action: { selectedCategory = category }) {
-            Text(category?.name ?? "All Recipes")
+            Text(category?.name ?? "All")
                 .padding(.horizontal, 16)
                 .padding(.vertical, 8)
                 .background(
