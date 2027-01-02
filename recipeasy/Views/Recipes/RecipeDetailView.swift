@@ -6,6 +6,7 @@
 //
 
 import SwiftUI
+import SwiftData
 
 struct TimeChip: View {
     let minutes: Int
@@ -64,6 +65,9 @@ struct RecipeDetailView: View {
     @State private var isShowingShareSheet = false
     @State private var shareItems: [Any] = []
     @State private var showingCookMode = false
+    @State private var showingGroceryList = false
+    @State private var groceryAddedMessage = false
+    @State private var selectedServings: Int = RecipeScaler.defaultServings
     
     private var uniqueIngredients: [Ingredient] {
         Array(Set(recipe.ingredients))
@@ -97,13 +101,11 @@ struct RecipeDetailView: View {
                 }
                 
                 VStack(alignment: .leading, spacing: 16) {
-                    HStack {
+                    HStack(spacing: 8) {
                         TimeChip(minutes: recipe.cookingTimeMinutes)
-                            .padding(.top, -16)
                         DifficultyChip(recipe: recipe)
-                            .padding(.top, -16)
                     }
-                    .padding(.top, recipe.imageData == nil ? -8 : 0)
+                    .padding(.top, recipe.imageData == nil ? -8 : -16)
                     
                     if !recipe.recipeDescription.isEmpty {
                         Text(recipe.recipeDescription)
@@ -112,8 +114,19 @@ struct RecipeDetailView: View {
                     }
                     
                     if !recipe.ingredients.isEmpty {
-                        SectionHeader(title: "Ingredients")
-                        IngredientsView(ingredients: uniqueIngredients)
+                        SectionHeader(title: "Ingredients") {
+                            ServingsScalerView(
+                                baseServings: recipe.servings,
+                                selectedServings: $selectedServings
+                            )
+                        }
+                        IngredientsView(
+                            ingredients: uniqueIngredients,
+                            baseServings: recipe.servings,
+                            selectedServings: selectedServings
+                        )
+                        .padding(12)
+                        .recipeCardSurface()
                     }
                     
                     if !recipe.steps.isEmpty {
@@ -159,6 +172,10 @@ struct RecipeDetailView: View {
                     Button(action: printRecipe) {
                         Label("Print", systemImage: "printer")
                     }
+
+                    Button(action: addToGroceryList) {
+                        Label("Add to Grocery List", systemImage: "cart.badge.plus")
+                    }
                 } label: {
                     Image(systemName: "ellipsis.circle")
                 }
@@ -179,6 +196,26 @@ struct RecipeDetailView: View {
         .fullScreenCover(isPresented: $showingCookMode) {
             CookModeView(recipe: recipe)
         }
+        .sheet(isPresented: $showingGroceryList) {
+            GroceryListView(initialRecipes: [recipe])
+        }
+        .sensoryFeedback(.success, trigger: groceryAddedMessage)
+        .onAppear {
+            selectedServings = RecipeScaler.clampedServings(recipe.servings)
+        }
+        .onChange(of: recipe.servings) { _, newValue in
+            selectedServings = RecipeScaler.clampedServings(newValue)
+        }
+    }
+
+    private func addToGroceryList() {
+        var ids = Set(GroceryListStore.shared.selectedRecipeIDs)
+        ids.insert(recipe.id)
+        let descriptor = FetchDescriptor<Recipe>()
+        let recipes = (try? recipe.modelContext?.fetch(descriptor)) ?? [recipe]
+        GroceryListStore.shared.setSelectedRecipeIDs(Array(ids), recipes: recipes)
+        groceryAddedMessage.toggle()
+        showingGroceryList = true
     }
     
     private func resetSteps() {
@@ -211,11 +248,16 @@ struct RecipeDetailView: View {
             <body>
                 <h1>\(recipe.name)</h1>
                 <p>\(recipe.recipeDescription)</p>
-                <p class="meta">Time: \(recipe.cookingTimeMinutes) minutes • Difficulty: \(recipe.difficulty.rawValue)</p>
+                <p class="meta">Time: \(recipe.cookingTimeMinutes) minutes • Difficulty: \(recipe.difficulty.rawValue) • Serves \(selectedServings)</p>
                 
                 <h2>Ingredients</h2>
                 \(recipe.ingredients.map { ingredient in
-                    let amount = formatAmount(ingredient.amount)
+                    let amount = RecipeScaler.displayAmount(
+                        ingredient.amount,
+                        unit: ingredient.unit,
+                        baseServings: recipe.servings,
+                        targetServings: selectedServings
+                    )
                     let notes = ingredient.notes.map { " (\($0))" } ?? ""
                     return "<p>• \(amount) \(ingredient.unit) \(ingredient.name)\(notes)</p>"
                 }.joined())
@@ -239,23 +281,12 @@ struct RecipeDetailView: View {
         
         printController.present(animated: true)
     }
-    
-    private func formatAmount(_ value: Double) -> String {
-        if value.truncatingRemainder(dividingBy: 1) == 0 {
-            return String(format: "%.0f", value)
-        }
-        return String(format: "%.2f", value)
-            .replacingOccurrences(of: #"\.?0+$"#, with: "", options: .regularExpression)
-    }
 }
 
 extension RecipeDetailView {
     private func shareRecipe() {
         if let url = RecipeShareManager.createShareURL(for: recipe) {
-            let shareText = """
-            Check out this recipe for \(recipe.name)!
-            Open in Recipeasy: \(url.absoluteString)
-            """
+            let shareText = "\(recipe.name) on Recipeasy"
             isShowingShareSheet = true
             shareItems = [shareText]
         }
@@ -317,21 +348,91 @@ struct CardView<Content: View>: View {
     }
 }
 
+struct ServingsScalerView: View {
+    let baseServings: Int
+    @Binding var selectedServings: Int
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    private var isScaled: Bool {
+        selectedServings != max(baseServings, 1)
+    }
+
+    var body: some View {
+        HStack(spacing: 8) {
+            Button {
+                changeServings(selectedServings - 1)
+            } label: {
+                Image(systemName: "minus")
+                    .font(.caption.weight(.bold))
+                    .frame(width: 28, height: 28)
+                    .background(Color.gray.opacity(0.15))
+                    .clipShape(Circle())
+            }
+            .disabled(selectedServings <= RecipeScaler.minimumServings)
+            .accessibilityLabel("Decrease servings")
+
+            Text("\(selectedServings)")
+                .font(.subheadline.monospacedDigit().weight(.semibold))
+                .frame(minWidth: 20)
+                .contentTransition(reduceMotion ? .identity : .numericText())
+                .accessibilityLabel("\(selectedServings) servings")
+
+            Button {
+                changeServings(selectedServings + 1)
+            } label: {
+                Image(systemName: "plus")
+                    .font(.caption.weight(.bold))
+                    .frame(width: 28, height: 28)
+                    .background(RecipeDesign.accent.opacity(0.15))
+                    .foregroundStyle(RecipeDesign.accent)
+                    .clipShape(Circle())
+            }
+            .disabled(selectedServings >= RecipeScaler.maximumServings)
+            .accessibilityLabel("Increase servings")
+
+            if isScaled {
+                Button("Reset") {
+                    changeServings(baseServings)
+                }
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(RecipeDesign.accent)
+            }
+        }
+        .buttonStyle(.plain)
+        .sensoryFeedback(.selection, trigger: selectedServings)
+    }
+
+    private func changeServings(_ value: Int) {
+        let clamped = RecipeScaler.clampedServings(value)
+        if reduceMotion {
+            selectedServings = clamped
+        } else {
+            withAnimation(RecipeDesign.spring) {
+                selectedServings = clamped
+            }
+        }
+    }
+}
+
 struct IngredientsView: View {
     let ingredients: [Ingredient]
+    var baseServings: Int = RecipeScaler.defaultServings
+    var selectedServings: Int = RecipeScaler.defaultServings
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: 10) {
             // Use ingredient.id.uuidString to ensure truly unique identifiers
             ForEach(ingredients.sorted { $0.id.uuidString < $1.id.uuidString }, id: \.id.uuidString) { ingredient in
                 HStack(alignment: .top, spacing: 12) {
                     Text("•")
-                    VStack(alignment: .leading) {
+                    VStack(alignment: .leading, spacing: 2) {
                         Text("\(ingredient.name)")
-                        Text("\(formatAmount(ingredient.amount)) \(ingredient.unit)")
+                        Text(amountLine(for: ingredient))
                             .font(.footnote)
-                        
-                        Spacer()
+                            .foregroundStyle(.secondary)
+                            .contentTransition(reduceMotion ? .identity : .numericText())
+                            .animation(reduceMotion ? nil : RecipeDesign.spring, value: selectedServings)
                         
                         // check if notes is present or nonempty
                         if let notes = ingredient.notes {
@@ -349,13 +450,21 @@ struct IngredientsView: View {
             }
         }
     }
-    
-    private func formatAmount(_ value: Double) -> String {
-        if value.truncatingRemainder(dividingBy: 1) == 0 {
-            return String(format: "%.0f", value)
+
+    private func amountLine(for ingredient: Ingredient) -> String {
+        let amount = RecipeScaler.displayAmount(
+            ingredient.amount,
+            unit: ingredient.unit,
+            baseServings: baseServings,
+            targetServings: selectedServings
+        )
+        if !RecipeScaler.isScalable(amount: ingredient.amount) {
+            return ingredient.unit
         }
-        return String(format: "%.2f", value)
-            .replacingOccurrences(of: #"\.?0+$"#, with: "", options: .regularExpression)
+        if ingredient.unit.isEmpty {
+            return amount
+        }
+        return "\(amount) \(ingredient.unit)"
     }
 }
 
