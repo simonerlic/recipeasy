@@ -29,13 +29,12 @@ struct recipeasyApp: App {
 
         do {
             // Use versioned schema to prevent data loss on future updates
-            // SwiftData will automatically migrate from the existing unversioned schema
-            let schema = Schema(versionedSchema: RecipeSchemaV2.self)
+            let schema = Schema(versionedSchema: RecipeSchemaV3.self)
             let modelConfiguration = ModelConfiguration(schema: schema)
 
-            self.sharedModelContainer = try ModelContainer(
-                for: schema,
-                configurations: modelConfiguration
+            self.sharedModelContainer = try Self.makeModelContainer(
+                schema: schema,
+                configuration: modelConfiguration
             )
         } catch {
             // Log the error for debugging
@@ -45,12 +44,12 @@ struct recipeasyApp: App {
             // This should only happen in extreme cases
             do {
                 print("⚠️ Attempting to create fresh ModelContainer...")
-                let schema = Schema(versionedSchema: RecipeSchemaV2.self)
+                let schema = Schema(versionedSchema: RecipeSchemaV3.self)
                 let modelConfiguration = ModelConfiguration(schema: schema)
 
-                self.sharedModelContainer = try ModelContainer(
-                    for: schema,
-                    configurations: modelConfiguration
+                self.sharedModelContainer = try Self.makeModelContainer(
+                    schema: schema,
+                    configuration: modelConfiguration
                 )
                 print("✅ Fresh ModelContainer created successfully")
             } catch {
@@ -61,6 +60,28 @@ struct recipeasyApp: App {
 
         Task {
             await SubscriptionService.shared.updateSubscriptionStatus()
+        }
+    }
+
+    /// Opens the versioned store, preferring the lightweight V2 → V3 plan.
+    /// Stores created before a migration plan existed can still migrate
+    /// automatically when reopened with the current schema.
+    private static func makeModelContainer(
+        schema: Schema,
+        configuration: ModelConfiguration
+    ) throws -> ModelContainer {
+        do {
+            return try ModelContainer(
+                for: schema,
+                migrationPlan: RecipeMigrationPlan.self,
+                configurations: configuration
+            )
+        } catch {
+            print("⚠️ Staged migration unavailable (\(error)); opening with lightweight schema migration")
+            return try ModelContainer(
+                for: schema,
+                configurations: configuration
+            )
         }
     }
     

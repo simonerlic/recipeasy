@@ -77,6 +77,7 @@ struct AddRecipeView: View {
     @State private var recipeDescription = ""
     @State private var cookingTimeMinutes = 30
     @State private var difficulty = DifficultyLevel.medium
+    @State private var servings = RecipeScaler.defaultServings
     @State private var notes = ""
     @State private var steps: [CookingStep] = []
     @State private var ingredients: [Ingredient] = []
@@ -143,6 +144,15 @@ struct AddRecipeView: View {
                     Text("Easy").tag(DifficultyLevel.easy)
                     Text("Medium").tag(DifficultyLevel.medium)
                     Text("Hard").tag(DifficultyLevel.hard)
+                }
+
+                Stepper(value: $servings, in: RecipeScaler.minimumServings...RecipeScaler.maximumServings) {
+                    HStack {
+                        Text("Servings")
+                        Spacer()
+                        Text("\(servings)")
+                            .foregroundStyle(.secondary)
+                    }
                 }
             }
             
@@ -272,7 +282,8 @@ struct AddRecipeView: View {
             difficulty: difficulty,
             notes: notes,
             imageData: imageData,
-            categories: Array(selectedCategories)
+            categories: Array(selectedCategories),
+            servings: servings
         )
         
         for ingredient in ingredients {

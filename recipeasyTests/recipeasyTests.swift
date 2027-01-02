@@ -29,6 +29,10 @@ struct RecipeJSONParserTests {
         #expect(recipe.steps[0].notes == nil)
     }
 
+    @Test func scalerIsAvailableToTheAppTarget() {
+        #expect(RecipeScaler.defaultServings == 4)
+    }
+
     @Test func parsesLowercaseDifficulty() throws {
         let json = Self.validRecipeJSON.replacingOccurrences(of: "\"Easy\"", with: "\"easy\"")
         let recipe = try RecipeJSONParser.parse(json)
