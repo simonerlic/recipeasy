@@ -15,6 +15,7 @@ struct ContentView: View {
     @State private var selectedCategory: Category?
     @State private var showingSettings = false
     @State private var showingCategories = false
+    @State private var showingGroceryList = false
     @State private var addRecipeSheet: AddRecipeSheet?
     @State private var showingImportModal = false
     @StateObject private var subscriptionService = SubscriptionService.shared
@@ -134,11 +135,21 @@ struct ContentView: View {
                         Button(action: { showingCategories = true }) {
                             Label("Manage Categories", systemImage: "folder")
                         }
+                        Button(action: { showingGroceryList = true }) {
+                            Label("Grocery List", systemImage: "cart")
+                        }
                     } label: {
                         Image(systemName: "ellipsis.circle")
                     }
                 }
                 
+                ToolbarItem(placement: .navigationBarTrailing) {
+                    Button(action: { showingGroceryList = true }) {
+                        Image(systemName: "cart")
+                    }
+                    .accessibilityLabel("Grocery List")
+                }
+
                 ToolbarItem(placement: .navigationBarTrailing) {
                     Menu {
                         Button(action: { addRecipeSheet = .manual }) {
@@ -182,6 +193,9 @@ struct ContentView: View {
                 NavigationStack {
                     CategoryManagementView()
                 }
+            }
+            .sheet(isPresented: $showingGroceryList) {
+                GroceryListView(initialRecipes: filteredRecipes)
             }
             .sheet(isPresented: $showingImportModal) {
                 NavigationStack {

@@ -2,8 +2,8 @@
 //  SampleRecipeSeeder.swift
 //  recipeasy
 //
-//  Inserts a sample recipe when launched with -SeedSampleRecipes so the
-//  servings scaler can be demonstrated on a simulator.
+//  Inserts sample recipes when launched with -SeedSampleRecipes so the
+//  servings scaler and grocery list can be demonstrated on a simulator.
 //
 
 import Foundation
@@ -19,14 +19,28 @@ enum SampleRecipeSeeder {
 
         let descriptor = FetchDescriptor<Recipe>()
         let existing = (try? context.fetch(descriptor)) ?? []
-        if existing.contains(where: { $0.name == sampleName && $0.ingredients.count >= 6 }) {
+        let chickenReady = existing.contains { $0.name == sampleName && $0.ingredients.count >= 6 }
+        let riceReady = existing.contains { $0.name == "Garlic Butter Rice" }
+        if chickenReady && riceReady {
             return
         }
 
-        for recipe in existing where recipe.name == sampleName {
-            context.delete(recipe)
+        if !chickenReady {
+            for recipe in existing where recipe.name == sampleName {
+                context.delete(recipe)
+            }
+            insertChicken(in: context)
         }
 
+        if !riceReady {
+            insertRice(in: context)
+        }
+
+        try? context.save()
+    }
+
+    @MainActor
+    private static func insertChicken(in context: ModelContext) {
         let recipe = Recipe(
             name: sampleName,
             recipeDescription: "Weeknight chicken with lemon, garlic, and herbs. Scale the servings to match whoever is at the table.",
@@ -46,23 +60,57 @@ enum SampleRecipeSeeder {
             Ingredient(name: "dried oregano", amount: 1, unit: "tsp"),
             Ingredient(name: "salt", amount: 0, unit: "", notes: "to taste")
         ]
-        for ingredient in ingredients {
-            ingredient.recipe = recipe
-            context.insert(ingredient)
-        }
-        recipe.ingredients = ingredients
+        attach(ingredients: ingredients, to: recipe, in: context)
 
         let steps = [
             CookingStep(orderIndex: 0, stepDescription: "Pat the chicken dry and season with salt.", durationMinutes: 5),
             CookingStep(orderIndex: 1, stepDescription: "Sear the chicken in olive oil until golden.", durationMinutes: 8),
             CookingStep(orderIndex: 2, stepDescription: "Add garlic, lemon juice, broth, and oregano. Simmer until cooked through.", durationMinutes: 15)
         ]
+        attach(steps: steps, to: recipe, in: context)
+    }
+
+    @MainActor
+    private static func insertRice(in context: ModelContext) {
+        let recipe = Recipe(
+            name: "Garlic Butter Rice",
+            recipeDescription: "Fluffy rice with garlic, butter, and olive oil.",
+            cookingTimeMinutes: 20,
+            difficulty: .easy,
+            servings: 4
+        )
+        context.insert(recipe)
+
+        let ingredients = [
+            Ingredient(name: "rice", amount: 1, unit: "cup"),
+            Ingredient(name: "olive oil", amount: 1, unit: "tbsp"),
+            Ingredient(name: "garlic", amount: 2, unit: "cloves", notes: "sliced"),
+            Ingredient(name: "butter", amount: 1, unit: "tbsp"),
+            Ingredient(name: "salt", amount: 0, unit: "", notes: "to taste")
+        ]
+        attach(ingredients: ingredients, to: recipe, in: context)
+
+        let steps = [
+            CookingStep(orderIndex: 0, stepDescription: "Simmer rice until tender.", durationMinutes: 18)
+        ]
+        attach(steps: steps, to: recipe, in: context)
+    }
+
+    @MainActor
+    private static func attach(ingredients: [Ingredient], to recipe: Recipe, in context: ModelContext) {
+        for ingredient in ingredients {
+            ingredient.recipe = recipe
+            context.insert(ingredient)
+        }
+        recipe.ingredients = ingredients
+    }
+
+    @MainActor
+    private static func attach(steps: [CookingStep], to recipe: Recipe, in context: ModelContext) {
         for step in steps {
             step.recipe = recipe
             context.insert(step)
         }
         recipe.steps = steps
-
-        try? context.save()
     }
 }

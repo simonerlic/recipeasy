@@ -6,6 +6,7 @@
 //
 
 import SwiftUI
+import SwiftData
 
 struct TimeChip: View {
     let minutes: Int
@@ -63,6 +64,8 @@ struct RecipeDetailView: View {
     @State private var showingEditSheet = false
     @State private var isShowingShareSheet = false
     @State private var shareItems: [Any] = []
+    @State private var showingGroceryList = false
+    @State private var groceryAddedMessage = false
     @State private var selectedServings: Int = RecipeScaler.defaultServings
     
     private var uniqueIngredients: [Ingredient] {
@@ -164,6 +167,10 @@ struct RecipeDetailView: View {
                     Button(action: printRecipe) {
                         Label("Print", systemImage: "printer")
                     }
+
+                    Button(action: addToGroceryList) {
+                        Label("Add to Grocery List", systemImage: "cart.badge.plus")
+                    }
                 } label: {
                     Image(systemName: "ellipsis.circle")
                 }
@@ -181,12 +188,26 @@ struct RecipeDetailView: View {
             ShareView(recipe: recipe)
                 .presentationDragIndicator(.visible)
         }
+        .sheet(isPresented: $showingGroceryList) {
+            GroceryListView(initialRecipes: [recipe])
+        }
+        .sensoryFeedback(.success, trigger: groceryAddedMessage)
         .onAppear {
             selectedServings = RecipeScaler.clampedServings(recipe.servings)
         }
         .onChange(of: recipe.servings) { _, newValue in
             selectedServings = RecipeScaler.clampedServings(newValue)
         }
+    }
+
+    private func addToGroceryList() {
+        var ids = Set(GroceryListStore.shared.selectedRecipeIDs)
+        ids.insert(recipe.id)
+        let descriptor = FetchDescriptor<Recipe>()
+        let recipes = (try? recipe.modelContext?.fetch(descriptor)) ?? [recipe]
+        GroceryListStore.shared.setSelectedRecipeIDs(Array(ids), recipes: recipes)
+        groceryAddedMessage.toggle()
+        showingGroceryList = true
     }
     
     private func resetSteps() {

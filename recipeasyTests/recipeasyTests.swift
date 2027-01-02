@@ -29,6 +29,10 @@ struct RecipeJSONParserTests {
         #expect(recipe.steps[0].notes == nil)
     }
 
+    @Test func groceryUnitAliasesNormalize() {
+        #expect(GroceryListMerger.normalizeUnit("Tablespoons") == "tbsp")
+    }
+
     @Test func scalerIsAvailableToTheAppTarget() {
         #expect(RecipeScaler.defaultServings == 4)
     }
