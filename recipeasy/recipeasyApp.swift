@@ -58,6 +58,8 @@ struct recipeasyApp: App {
             }
         }
 
+        SampleRecipeSeeder.seedIfNeeded(in: sharedModelContainer.mainContext)
+
         Task {
             await SubscriptionService.shared.updateSubscriptionStatus()
         }
