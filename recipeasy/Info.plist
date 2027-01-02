@@ -4,6 +4,10 @@
 <dict>
 	<key>ITSAppUsesNonExemptEncryption</key>
 	<false/>
+	<key>NSAlarmKitUsageDescription</key>
+	<string>Recipeasy uses timers to alert you when a cooking step is done.</string>
+	<key>NSSupportsLiveActivities</key>
+	<true/>
     <key>CFBundleURLTypes</key>
     <array>
         <dict>

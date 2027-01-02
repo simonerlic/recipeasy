@@ -2,8 +2,8 @@
 //  SampleRecipeSeeder.swift
 //  recipeasy
 //
-//  Inserts sample recipes when launched with -SeedSampleRecipes so the
-//  servings scaler and grocery list can be demonstrated on a simulator.
+//  Inserts sample recipes when launched with -SeedSampleRecipes so servings,
+//  the grocery list, and cook mode can be demonstrated on a simulator.
 //
 
 import Foundation
@@ -12,31 +12,55 @@ import SwiftData
 enum SampleRecipeSeeder {
     static let launchArgument = "-SeedSampleRecipes"
     static let sampleName = "Lemon Herb Chicken"
+    private static var didSeed = false
 
     @MainActor
     static func seedIfNeeded(in context: ModelContext) {
         guard ProcessInfo.processInfo.arguments.contains(launchArgument) else { return }
+        guard !didSeed else { return }
+        didSeed = true
 
         let descriptor = FetchDescriptor<Recipe>()
         let existing = (try? context.fetch(descriptor)) ?? []
-        let chickenReady = existing.contains { $0.name == sampleName && $0.ingredients.count >= 6 }
-        let riceReady = existing.contains { $0.name == "Garlic Butter Rice" }
+        let chicken = existing.first { $0.name == sampleName }
+        let rice = existing.first { $0.name == "Garlic Butter Rice" }
+        let chickenReady = chicken.map(isCompleteChicken) ?? false
+        let riceReady = rice.map(isCompleteRice) ?? false
+
         if chickenReady && riceReady {
+            if let chicken {
+                refreshSampleSteps(on: chicken, in: context)
+            }
             return
         }
 
-        if !chickenReady {
-            for recipe in existing where recipe.name == sampleName {
-                context.delete(recipe)
-            }
-            insertChicken(in: context)
+        // A previous seed can leave sample ingredients or steps on the wrong recipe.
+        // Replace only the sample recipes so a fresh launch stays consistent.
+        for recipe in existing where recipe.name == sampleName || recipe.name == "Garlic Butter Rice" {
+            context.delete(recipe)
         }
-
-        if !riceReady {
-            insertRice(in: context)
-        }
-
+        insertChicken(in: context)
+        insertRice(in: context)
         try? context.save()
+    }
+
+    private static func isCompleteChicken(_ recipe: Recipe) -> Bool {
+        let names = Set(recipe.ingredients.map(\.name))
+        let steps = recipe.steps.map(\.stepDescription)
+        return recipe.ingredients.count == 7
+            && names.contains("chicken thighs")
+            && names.contains("chicken broth")
+            && !names.contains("rice")
+            && steps == sampleSteps().map(\.stepDescription)
+    }
+
+    private static func isCompleteRice(_ recipe: Recipe) -> Bool {
+        let names = Set(recipe.ingredients.map(\.name))
+        return recipe.ingredients.count == 5
+            && names.contains("rice")
+            && names.contains("butter")
+            && recipe.steps.count == 1
+            && recipe.steps.first?.stepDescription == "Simmer rice until tender."
     }
 
     @MainActor
@@ -61,13 +85,7 @@ enum SampleRecipeSeeder {
             Ingredient(name: "salt", amount: 0, unit: "", notes: "to taste")
         ]
         attach(ingredients: ingredients, to: recipe, in: context)
-
-        let steps = [
-            CookingStep(orderIndex: 0, stepDescription: "Pat the chicken dry and season with salt.", durationMinutes: 5),
-            CookingStep(orderIndex: 1, stepDescription: "Sear the chicken in olive oil until golden.", durationMinutes: 8),
-            CookingStep(orderIndex: 2, stepDescription: "Add garlic, lemon juice, broth, and oregano. Simmer until cooked through.", durationMinutes: 15)
-        ]
-        attach(steps: steps, to: recipe, in: context)
+        attach(steps: sampleSteps(), to: recipe, in: context)
     }
 
     @MainActor
@@ -112,5 +130,30 @@ enum SampleRecipeSeeder {
             context.insert(step)
         }
         recipe.steps = steps
+    }
+
+    private static func sampleSteps() -> [CookingStep] {
+        [
+            CookingStep(orderIndex: 0, stepDescription: "Pat the chicken dry and season both sides with salt and pepper.", notes: "Dry chicken browns better."),
+            CookingStep(orderIndex: 1, stepDescription: "Sear the chicken in olive oil for 4 minutes per side until golden.", durationMinutes: 8),
+            CookingStep(orderIndex: 2, stepDescription: "Add garlic, lemon juice, and broth. Simmer for 15 minutes until the chicken is cooked through.", durationMinutes: 15)
+        ]
+    }
+
+    @MainActor
+    private static func refreshSampleSteps(on recipe: Recipe, in context: ModelContext) {
+        let desired = sampleSteps()
+        let current = recipe.steps.sorted { $0.orderIndex < $1.orderIndex }
+        guard current.map(\.stepDescription) != desired.map(\.stepDescription) else { return }
+
+        for step in recipe.steps {
+            context.delete(step)
+        }
+        for step in desired {
+            step.recipe = recipe
+            context.insert(step)
+        }
+        recipe.steps = desired
+        try? context.save()
     }
 }

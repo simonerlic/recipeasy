@@ -64,6 +64,7 @@ struct RecipeDetailView: View {
     @State private var showingEditSheet = false
     @State private var isShowingShareSheet = false
     @State private var shareItems: [Any] = []
+    @State private var showingCookMode = false
     @State private var showingGroceryList = false
     @State private var groceryAddedMessage = false
     @State private var selectedServings: Int = RecipeScaler.defaultServings
@@ -129,6 +130,10 @@ struct RecipeDetailView: View {
                     }
                     
                     if !recipe.steps.isEmpty {
+                        RecipePrimaryButton(title: "Start Cooking", systemImage: "flame.fill") {
+                            showingCookMode = true
+                        }
+
                         SectionHeader(title: "Steps") {
                             if recipe.steps.contains(where: { $0.isCompleted }) {
                                 Button(action: resetSteps) {
@@ -187,6 +192,9 @@ struct RecipeDetailView: View {
         .sheet(isPresented: $isShowingShareSheet) {
             ShareView(recipe: recipe)
                 .presentationDragIndicator(.visible)
+        }
+        .fullScreenCover(isPresented: $showingCookMode) {
+            CookModeView(recipe: recipe)
         }
         .sheet(isPresented: $showingGroceryList) {
             GroceryListView(initialRecipes: [recipe])

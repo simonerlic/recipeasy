@@ -58,6 +58,8 @@ struct recipeasyApp: App {
             }
         }
 
+        SampleRecipeSeeder.seedIfNeeded(in: sharedModelContainer.mainContext)
+
         Task {
             await SubscriptionService.shared.updateSubscriptionStatus()
         }
@@ -230,6 +232,53 @@ extension recipeasyApp: WhatsNewCollectionProvider {
                     ),
                     title: "Clearer design",
                     subtitle: "Easier to read in light mode."
+                )
+            ],
+            primaryAction: .init(
+                hapticFeedback: {
+                    #if os(iOS)
+                    .notification(.success)
+                    #else
+                    nil
+                    #endif
+                }()
+            )
+        )
+        WhatsNew(
+            version: "1.5.0",
+            title: "What's New",
+            features: [
+                .init(
+                    image: .init(
+                        systemName: "sparkles",
+                        foregroundColor: .cyan
+                    ),
+                    title: "Smarter recipes",
+                    subtitle: "Powered by a newer AI model."
+                ),
+                .init(
+                    image: .init(
+                        systemName: "person.2",
+                        foregroundColor: .cyan
+                    ),
+                    title: "Servings",
+                    subtitle: "Scale any recipe up or down."
+                ),
+                .init(
+                    image: .init(
+                        systemName: "cart",
+                        foregroundColor: .cyan
+                    ),
+                    title: "Grocery list",
+                    subtitle: "Turn recipes into one shopping list."
+                ),
+                .init(
+                    image: .init(
+                        systemName: "flame",
+                        foregroundColor: .cyan
+                    ),
+                    title: "Cook mode",
+                    subtitle: "Step by step, with tap-to-start timers."
                 )
             ],
             primaryAction: .init(
