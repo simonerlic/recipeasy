@@ -20,10 +20,11 @@ struct APISetupView: View {
                 .background(Color.secondary.opacity(0.1))
                 .clipShape(Circle())
             
-            Text("AI Generation Setup Required")
+            Text("Unlock AI recipes")
                 .font(.title2.bold())
+                .accessibilityIdentifier("ai-setup-required")
             
-            Text("To use the AI recipe generator, you'll need to either subscribe or provide your own OpenAI API key.")
+            Text("Subscribe, or add your OpenAI key.")
                 .multilineTextAlignment(.center)
                 .foregroundStyle(.secondary)
                 .padding(.horizontal)
@@ -32,7 +33,7 @@ struct APISetupView: View {
                 Button {
                     showingSubscription = true
                 } label: {
-                    Label("Subscribe Now", systemImage: "star.fill")
+                    Label("Subscribe", systemImage: "star.fill")
                         .font(.headline)
                         .foregroundStyle(.white)
                         .frame(maxWidth: .infinity)
@@ -44,7 +45,7 @@ struct APISetupView: View {
                 Button {
                     showingSettings = true
                 } label: {
-                    Label("Use My Own API Key", systemImage: "key")
+                    Label("Add API key", systemImage: "key")
                         .font(.headline)
                         .foregroundStyle(.blue)
                         .frame(maxWidth: .infinity)

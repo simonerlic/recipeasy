@@ -21,6 +21,7 @@ struct EditRecipeView: View {
     @State private var recipeDescription: String
     @State private var cookingTimeMinutes: Int
     @State private var difficulty: DifficultyLevel
+    @State private var servings: Int
     @State private var notes: String
     @State private var imageData: Data?
     @State private var selectedCategories: Set<Category>
@@ -48,6 +49,7 @@ struct EditRecipeView: View {
         _recipeDescription = State(initialValue: recipe.recipeDescription)
         _cookingTimeMinutes = State(initialValue: recipe.cookingTimeMinutes)
         _difficulty = State(initialValue: recipe.difficulty)
+        _servings = State(initialValue: RecipeScaler.clampedServings(recipe.servings))
         _notes = State(initialValue: recipe.notes)
         _imageData = State(initialValue: recipe.imageData)
         _selectedCategories = State(initialValue: Set(recipe.categories))
@@ -55,7 +57,7 @@ struct EditRecipeView: View {
     
     var body: some View {
         Form {
-            Section(header: Text("Basic Info")) {
+            Section(header: Text("Recipe")) {
                 TextField("Recipe Name", text: $name)
                 TextField("Description", text: $recipeDescription, axis: .vertical)
                     .lineLimit(3...6)
@@ -84,7 +86,7 @@ struct EditRecipeView: View {
             }
             
             Section(header: Text("Image")) {
-                ImagePicker(imageData: $imageData, title: "Recipe Image")
+                ImagePicker(imageData: $imageData, title: "photo")
             }
             
             Section(header: Text("Details")) {
@@ -95,6 +97,15 @@ struct EditRecipeView: View {
                     label: "Cooking Time"
                 )
                 
+                Stepper(value: $servings, in: RecipeScaler.minimumServings...RecipeScaler.maximumServings) {
+                    HStack {
+                        Text("Servings")
+                        Spacer()
+                        Text("\(servings)")
+                            .foregroundStyle(.secondary)
+                    }
+                }
+
                 Picker("Difficulty", selection: $difficulty) {
                     Text("Easy").tag(DifficultyLevel.easy)
                     Text("Medium").tag(DifficultyLevel.medium)
@@ -144,7 +155,7 @@ struct EditRecipeView: View {
             }
             
             Section(header: Text("Notes")) {
-                TextField("Recipe Notes", text: $notes, axis: .vertical)
+                TextField("Notes", text: $notes, axis: .vertical)
                     .lineLimit(3...6)
             }
             
@@ -236,13 +247,13 @@ struct EditRecipeView: View {
             .presentationDetents([.medium])
             .presentationDragIndicator(.visible)
         }
-        .alert("Delete Recipe?", isPresented: $showingDeleteConfirmation) {
+        .alert("Delete recipe?", isPresented: $showingDeleteConfirmation) {
             Button("Cancel", role: .cancel) { }
             Button("Delete", role: .destructive) {
                 deleteRecipe()
             }
         } message: {
-            Text("Are you sure you want to delete this recipe? This action cannot be undone.")
+            Text("This cannot be undone.")
         }
     }
     
@@ -264,6 +275,7 @@ struct EditRecipeView: View {
         recipe.recipeDescription = recipeDescription
         recipe.cookingTimeMinutes = cookingTimeMinutes
         recipe.difficulty = difficulty
+        recipe.servings = RecipeScaler.clampedServings(servings)
         recipe.notes = notes
         recipe.imageData = imageData
         recipe.dateModified = Date()

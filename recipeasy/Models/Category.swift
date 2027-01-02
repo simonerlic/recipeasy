@@ -10,5 +10,5 @@
 import SwiftData
 import Foundation
 
-// Type alias pointing to the current schema version (V2)
-typealias Category = RecipeSchemaV2.Category
+// Type alias pointing to the current schema version (V3)
+typealias Category = RecipeSchemaV3.Category

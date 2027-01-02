@@ -26,6 +26,7 @@ final class Recipe {
     var dateCreated: Date
     var dateModified: Date
     var imageData: Data?
+    var servings: Int = 4
     
     var hasImage: Bool { imageData != nil }
     
@@ -40,7 +41,8 @@ final class Recipe {
         notes: String = "",
         isAIGenerated: Bool = false,
         imageData: Data? = nil,
-        attempts: [RecipeAttempt] = []
+        attempts: [RecipeAttempt] = [],
+        servings: Int = 4
     ) {
         self.id = id
         self.name = name
@@ -53,6 +55,7 @@ final class Recipe {
         self.isAIGenerated = isAIGenerated
         self.imageData = imageData
         self.attempts = attempts
+        self.servings = max(servings, 1)
         let now = Date()
         self.dateCreated = now
         self.dateModified = now

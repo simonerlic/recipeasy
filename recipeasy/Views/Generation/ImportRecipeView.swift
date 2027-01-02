@@ -7,15 +7,16 @@
 
 
 import SwiftUI
+import SwiftData
 
 struct ImportRecipeView: View {
     @Environment(\.modelContext) private var modelContext
     @Environment(\.dismiss) private var dismiss
     @Environment(\.colorScheme) private var colorScheme
-    @AppStorage("OPENAI_API_KEY") private var userApiKey = ""
     @AppStorage("AI_PROVIDER", store: UserDefaults(suiteName: "group.dev.serlic.recipeasy"))
     private var selectedProvider: String = AIProviderType.openai.rawValue
     @StateObject private var subscriptionService = SubscriptionService.shared
+    @StateObject private var userAPIKeyStore = UserAPIKeyStore.shared
     
     @State private var url = ""
     @State private var isLoading = false
@@ -25,10 +26,23 @@ struct ImportRecipeView: View {
     @State private var showingSettings = false
     @State private var showingPasteConfirmation = false
     
-    private let subscriberApiKey = APIEnv.apiKey
-    
+    private var providerType: AIProviderType {
+        AIProviderType(rawValue: selectedProvider) ?? .openai
+    }
+
     private var activeApiKey: String {
-        subscriptionService.hasActiveSubscription ? subscriberApiKey : userApiKey
+        APIAccess.activeAPIKey(
+            isSubscribed: subscriptionService.hasActiveSubscription,
+            userAPIKey: userAPIKeyStore.apiKey
+        )
+    }
+
+    private var needsSetup: Bool {
+        APIAccess.needsOpenAISetup(
+            provider: providerType,
+            isSubscribed: subscriptionService.hasActiveSubscription,
+            userAPIKey: userAPIKeyStore.apiKey
+        )
     }
     
     let initialURL: URL?
@@ -40,12 +54,12 @@ struct ImportRecipeView: View {
     
     var body: some View {
         NavigationStack {
-            if !subscriptionService.hasActiveSubscription && userApiKey.isEmpty {
+            if needsSetup {
                 APISetupView(
                     showingSettings: $showingSettings,
                     showingSubscription: $showingSubscription
                 )
-                .navigationTitle("Setup Required")
+                .navigationTitle("Unlock AI")
                 .navigationBarTitleDisplayMode(.inline)
             } else {
                 ScrollView {
@@ -59,17 +73,13 @@ struct ImportRecipeView: View {
                                 .background(Color.blue.opacity(0.1))
                                 .clipShape(Circle())
                             
-                            Text("Found a recipe you love? Paste the URL below and we'll import it into your collection.")
-                                .multilineTextAlignment(.center)
-                                .foregroundStyle(.secondary)
-                                .padding(.horizontal)
                         }
                         .padding(.top)
                         
                         // URL input section
                         VStack(spacing: 12) {
                             HStack {
-                                TextField("Recipe URL", text: $url)
+                                TextField("Paste a link", text: $url)
                                     .padding(8)
                                     .padding(.leading, 8)
                                     .background(Color(.secondarySystemBackground))
@@ -89,19 +99,15 @@ struct ImportRecipeView: View {
                             .padding(.horizontal)
                             
                             if isLoading {
-                                ProgressView("Importing recipe...")
+                                ProgressView("Importing...")
                                     .padding(.top)
                             }
                         }
                         
                         // Supported websites section
                         VStack(alignment: .leading, spacing: 12) {
-                            Text("Supported Websites")
+                            Text("Works with")
                                 .font(.headline)
-                            
-                            Text("We support importing from most popular recipe websites, including:")
-                                .font(.subheadline)
-                                .foregroundStyle(.secondary)
                             
                             LazyVGrid(columns: [
                                 GridItem(.flexible()),
@@ -125,7 +131,7 @@ struct ImportRecipeView: View {
                 }
             }
         }
-        .navigationTitle("Import Recipe")
+        .navigationTitle(needsSetup ? "Unlock AI" : "Import Recipe")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .navigationBarLeading) {
@@ -140,7 +146,7 @@ struct ImportRecipeView: View {
                         await importRecipe()
                     }
                 }
-                .disabled(url.isEmpty || isLoading || (!subscriptionService.hasActiveSubscription && userApiKey.isEmpty))
+                .disabled(url.isEmpty || isLoading || needsSetup)
             }
         }
         .sheet(isPresented: $showingSubscription) {
@@ -153,18 +159,18 @@ struct ImportRecipeView: View {
                 SettingsView()
             }
         }
-        .alert("Import Error", isPresented: $showingError) {
+        .alert("Couldn't import", isPresented: $showingError) {
             Button("OK", role: .cancel) { }
         } message: {
-            Text(error?.localizedDescription ?? "An unknown error occurred")
+            Text(error?.localizedDescription ?? "Something went wrong. Try again.")
         }
-        .alert("Paste URL?", isPresented: $showingPasteConfirmation) {
-            Button("Paste", role: .destructive) {
+        .alert("Paste this link?", isPresented: $showingPasteConfirmation) {
+            Button("Paste") {
                 url = UIPasteboard.general.string ?? ""
             }
             Button("Cancel", role: .cancel) { }
         } message: {
-            Text("Would you like to paste: \n\n\(UIPasteboard.general.string ?? "")")
+            Text(UIPasteboard.general.string ?? "")
         }
     }
     
@@ -197,8 +203,6 @@ struct ImportRecipeView: View {
 
             // Create the appropriate AI provider
             let provider: AIProvider
-            let providerType = AIProviderType(rawValue: selectedProvider) ?? .appleIntelligence
-
             switch providerType {
             case .openai:
                 provider = OpenAIProvider(apiKey: activeApiKey)
@@ -243,13 +247,13 @@ enum URLRecipeError: LocalizedError {
     var errorDescription: String? {
         switch self {
         case .invalidURL:
-            return "Invalid recipe URL"
+            return "That link doesn't look right."
         case .networkError(let error):
             return "Network error: \(error.localizedDescription)"
         case .parsingError:
-            return "Unable to parse recipe from website"
+            return "Couldn't read a recipe on that page."
         case .unsupportedWebsite:
-            return "This website is not currently supported"
+            return "This website isn't supported yet."
         }
     }
 }

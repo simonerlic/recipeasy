@@ -1,37 +1,16 @@
 import SwiftUI
+import SwiftData
 import Foundation
-
-public enum APIEnv {
-    enum Keys {
-        static let apiKey = "OPENAI_API_KEY"
-    }
-
-    private static let infoDictionary: [String: Any] = {
-        guard let dict = Bundle.main.infoDictionary else {
-            fatalError("plist file not found" )
-        }
-        return dict
-    } ()
-
-    static let apiKey: String = {
-        guard let apiKeyString = APIEnv.infoDictionary[Keys.apiKey] as?
-                String else {
-            fatalError("API Key not set in plist")
-        }
-        return apiKeyString
-    }()
-    
-}
 
 struct GenerateRecipeView: View {
     @Environment(\.modelContext) private var modelContext
     @Environment(\.dismiss) private var dismiss
     @Environment(\.colorScheme) private var colorScheme
 
-    @AppStorage("OPENAI_API_KEY") private var userApiKey = ""
     @AppStorage("AI_PROVIDER", store: UserDefaults(suiteName: "group.dev.serlic.recipeasy"))
     private var selectedProvider: String = AIProviderType.openai.rawValue
     @StateObject private var subscriptionService = SubscriptionService.shared
+    @StateObject private var userAPIKeyStore = UserAPIKeyStore.shared
     
     @State private var prompt = ""
     @State private var isGenerating = false
@@ -46,44 +25,45 @@ struct GenerateRecipeView: View {
     
     @State private var currentSuggestions: [QuickSuggestion] = []
     
-    private let subscriberApiKey = APIEnv.apiKey
-    
+    private var providerType: AIProviderType {
+        AIProviderType(rawValue: selectedProvider) ?? .openai
+    }
+
     private var activeApiKey: String {
-        switch subscriptionService.subscriptionStatus {
-        case .subscribed:
-            return subscriberApiKey
-        case .notSubscribed:
-            return userApiKey
-        case .unknown:
-            Task {
-                await subscriptionService.updateSubscriptionStatus()
-            }
-            return userApiKey.isEmpty ? subscriberApiKey : userApiKey
-        }
+        APIAccess.activeAPIKey(
+            isSubscribed: subscriptionService.hasActiveSubscription,
+            userAPIKey: userAPIKeyStore.apiKey
+        )
+    }
+
+    private var needsSetup: Bool {
+        APIAccess.needsOpenAISetup(
+            provider: providerType,
+            isSubscribed: subscriptionService.hasActiveSubscription,
+            userAPIKey: userAPIKeyStore.apiKey
+        )
     }
     
     var body: some View {
         NavigationStack {
             ScrollView {
                 VStack(spacing: 24) {
-//                    if subscriptionService.subscriptionStatus == .notSubscribed && userApiKey.isEmpty {
-//                        APISetupView(
-//                            showingSettings: $showingSettings,
-//                            showingSubscription: $showingSubscription
-//                        )
-//                        .navigationTitle("Setup Required")
-//                    } else {
-                        if let recipe = generatedRecipe {
-                            recipeResultView(recipe)
-                        } else {
-                            promptBuilderView
-                            quickSuggestionsView
-                        }
-//                    }
+                    if needsSetup {
+                        APISetupView(
+                            showingSettings: $showingSettings,
+                            showingSubscription: $showingSubscription
+                        )
+                        .navigationTitle("Unlock AI")
+                    } else if let recipe = generatedRecipe {
+                        recipeResultView(recipe)
+                    } else {
+                        promptBuilderView
+                        quickSuggestionsView
+                    }
                 }
                 .padding()
             }
-            .navigationTitle("Generate")
+            .navigationTitle(needsSetup ? "Unlock AI" : "New recipe")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .navigationBarLeading) {
@@ -98,10 +78,10 @@ struct GenerateRecipeView: View {
             .sheet(isPresented: $showingSettings) {
                 SettingsView()
             }
-            .alert("Error", isPresented: $showingError) {
+            .alert("Couldn't generate", isPresented: $showingError) {
                 Button("OK", role: .cancel) { }
             } message: {
-                Text(error?.localizedDescription ?? "An unknown error occurred")
+                Text(error?.localizedDescription ?? "Something went wrong. Try again.")
             }
         }
         .task {
@@ -140,7 +120,7 @@ struct GenerateRecipeView: View {
                 .font(.title2)
                 .foregroundStyle(.blue)
             
-            Text("What would you like to cook?")
+            Text("What do you want to cook?")
                 .font(.headline)
             
             Spacer()
@@ -148,7 +128,7 @@ struct GenerateRecipeView: View {
     }
     
     private var promptInput: some View {
-        TextField("Describe your ideal recipe...", text: $prompt, axis: .vertical)
+        TextField("A dish, ingredients, or a craving", text: $prompt, axis: .vertical)
             .lineLimit(1...6)
             .disabled(isGenerating)
     }
@@ -162,7 +142,7 @@ struct GenerateRecipeView: View {
             HStack {
                 Image(systemName: "chevron.right")
                     .rotationEffect(.degrees(showPreferences ? 90 : 0))
-                Text(showPreferences ? "Hide options" : "Show options")
+                Text("Options")
                 Spacer()
             }
             .foregroundStyle(.primary)
@@ -247,7 +227,7 @@ struct GenerateRecipeView: View {
     
     private var quickSuggestionsView: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("Quick Suggestions")
+            Text("Ideas")
                 .font(.subheadline)
                 .foregroundStyle(.secondary)
             
@@ -292,7 +272,7 @@ struct GenerateRecipeView: View {
                 HStack {
                     ProgressView()
                         .tint(.white)
-                    Text("Generating recipe...")
+                    Text("Generating...")
                         .font(.headline)
                 }
                 .frame(maxWidth: .infinity)
@@ -301,7 +281,7 @@ struct GenerateRecipeView: View {
                 .foregroundStyle(.white)
                 .clipShape(RoundedRectangle(cornerRadius: 12))
             } else {
-                Label("Generate Recipe", systemImage: "wand.and.stars")
+                Label("Generate", systemImage: "wand.and.stars")
                     .font(.headline)
                     .frame(maxWidth: .infinity)
                     .padding()
@@ -322,7 +302,7 @@ private func recipeResultView(_ recipe: Recipe) -> some View {
             .foregroundStyle(.green)
             .padding()
         
-        Text("Recipe Generated!")
+        Text("Ready to save")
             .font(.title.bold())
         
         VStack(alignment: .leading, spacing: 16) {
@@ -372,7 +352,7 @@ private func recipeResultView(_ recipe: Recipe) -> some View {
             }
         }
         Spacer()
-        Text("AI generated recipes may include mistakes, use common sense when recreating these recipes.")
+        Text("AI recipes can be wrong. Check them before you cook.")
             .font(.footnote)
             .foregroundStyle(.secondary)
             .multilineTextAlignment(.center)
@@ -395,8 +375,6 @@ private func generateRecipe() {
 
                 // Create the appropriate AI provider based on user selection
                 let provider: AIProvider
-                let providerType = AIProviderType(rawValue: selectedProvider) ?? .appleIntelligence
-
                 switch providerType {
                 case .openai:
                     provider = OpenAIProvider(apiKey: activeApiKey)
@@ -408,9 +386,9 @@ private func generateRecipe() {
                 guard provider.isAvailable else {
                     let errorMessage: String
                     if providerType == .appleIntelligence {
-                        errorMessage = "Apple Intelligence is not available on this device. Please select OpenAI in Settings."
+                        errorMessage = "Apple Intelligence isn't available. Choose OpenAI in Settings."
                     } else {
-                        errorMessage = "OpenAI API key is missing. Please add it in Settings or subscribe."
+                        errorMessage = "Add an API key in Settings, or subscribe."
                     }
                     throw AIProviderError.apiError(errorMessage)
                 }

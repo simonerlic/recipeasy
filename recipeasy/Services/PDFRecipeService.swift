@@ -40,7 +40,7 @@ class PDFRecipeService {
         print(text)
         
         let prompt = """
-        Extract the recipe from this raw text and format it as JSON. Ensure the difficulty is set accordingly.
+        Extract the recipe from this raw text and format it as JSON. Set difficulty to Easy, Medium, or Hard.
         Here's the content:
         
         \(text)
@@ -50,7 +50,7 @@ class PDFRecipeService {
             "name": "Recipe name",
             "description": "Brief description",
             "cookingTimeMinutes": 30,
-            "difficulty": "easy|medium|hard",
+            "difficulty": "Easy",
             "ingredients": [
                 {
                     "name": "Ingredient name",
@@ -81,7 +81,7 @@ enum ImportError: LocalizedError {
     var errorDescription: String? {
         switch self {
         case .invalidPDF:
-            return "Unable to read PDF file. Please make sure it's a valid PDF document."
+            return "Couldn't read that PDF."
         }
     }
 }

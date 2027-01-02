@@ -15,6 +15,7 @@ struct SubscriptionView: View {
     @State private var isPurchasing = false
     @State private var showError = false
     @State private var errorMessage = ""
+    @State private var restoreFailed = false
 
     
     var body: some View {
@@ -27,7 +28,7 @@ struct SubscriptionView: View {
                             .font(.system(size: 48))
                             .foregroundStyle(.blue)
                         
-                        Text("Unlock AI Recipe Generation")
+                        Text("Unlimited AI recipes")
                             .font(.title2.bold())
                     }
                     .padding(.top)
@@ -46,13 +47,8 @@ struct SubscriptionView: View {
                     
                     // Features List
                     VStack(alignment: .leading, spacing: 12) {
-                        Text("What's included:")
-                            .font(.headline)
-                        
-                        FeatureRow(icon: "sparkles", text: "Generate unlimited AI recipes")
-                        FeatureRow(icon: "key.fill", text: "No API key required")
-                        FeatureRow(icon: "wand.and.stars", text: "Access to premium recipe templates")
-                        FeatureRow(icon: "arrow.triangle.2.circlepath", text: "Free updates")
+                        FeatureRow(icon: "sparkles", text: "Generate and import recipes")
+                        FeatureRow(icon: "key.fill", text: "No API key needed")
                     }
                     .padding()
                     .background(Color(.secondarySystemBackground))
@@ -86,7 +82,8 @@ struct SubscriptionView: View {
                                     dismiss()
                                 }
                             } catch {
-                                errorMessage = "Failed to restore purchases"
+                                restoreFailed = true
+                                errorMessage = "Try again in a moment."
                                 showError = true
                             }
                         }
@@ -103,7 +100,7 @@ struct SubscriptionView: View {
                     .padding(.bottom)
                 }
             }
-            .navigationTitle("Subscribe")
+            .navigationTitle("Recipeasy Pro")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .navigationBarTrailing) {
@@ -112,7 +109,7 @@ struct SubscriptionView: View {
                     }
                 }
             }
-            .alert("Error", isPresented: $showError) {
+            .alert(restoreFailed ? "Couldn't restore" : "Couldn't subscribe", isPresented: $showError) {
                 Button("OK", role: .cancel) {}
             } message: {
                 Text(errorMessage)
@@ -124,7 +121,7 @@ struct SubscriptionView: View {
         if let product = selectedProduct {
             return "Subscribe for \(product.displayPrice)"
         }
-        return "Select a Plan"
+        return "Continue"
     }
     
     private func purchase() {
@@ -140,6 +137,7 @@ struct SubscriptionView: View {
                     dismiss()
                 }
             } catch {
+                restoreFailed = false
                 errorMessage = error.localizedDescription
                 showError = true
             }
@@ -158,7 +156,7 @@ struct SubscriptionOption: View {
                 VStack(alignment: .leading) {
                     Text(product.displayName)
                         .font(.headline)
-                    Text(product.description)
+                    Text("Unlimited recipes")
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
                 }

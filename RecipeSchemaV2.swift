@@ -33,6 +33,7 @@ enum RecipeSchemaV2: VersionedSchema {
         var dateCreated: Date
         var dateModified: Date
         var imageData: Data?
+        var servings: Int = 4
 
         var hasImage: Bool { imageData != nil }
 
@@ -48,7 +49,8 @@ enum RecipeSchemaV2: VersionedSchema {
             isAIGenerated: Bool = false,
             imageData: Data? = nil,
             attempts: [RecipeAttempt] = [],
-            categories: [Category] = []
+            categories: [Category] = [],
+            servings: Int = 4
         ) {
             self.id = id
             self.name = name
@@ -62,6 +64,7 @@ enum RecipeSchemaV2: VersionedSchema {
             self.imageData = imageData
             self.attempts = attempts
             self.categories = categories
+            self.servings = max(servings, 1)
             let now = Date()
             self.dateCreated = now
             self.dateModified = now
