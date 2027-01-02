@@ -19,6 +19,11 @@ enum AIProviderError: LocalizedError {
     case serverError
     case unsupportedOnDevice
     case unsupportedLanguage
+    case subscriptionProofInvalid
+    case subscriptionInactive
+    case rateLimited
+    case requestRejected
+    case requestTooLarge
 
     var errorDescription: String? {
         switch self {
@@ -42,6 +47,16 @@ enum AIProviderError: LocalizedError {
             return "Apple Intelligence isn't available. Choose OpenAI in Settings."
         case .unsupportedLanguage:
             return "Apple Intelligence doesn't support this language."
+        case .subscriptionProofInvalid:
+            return "Couldn't verify your subscription. Restore purchases and try again."
+        case .subscriptionInactive:
+            return "Your subscription isn't active. Subscribe or add an API key."
+        case .rateLimited:
+            return "Too many requests. Try again later."
+        case .requestRejected:
+            return "Couldn't send that recipe request. Try again."
+        case .requestTooLarge:
+            return "That request is too long. Shorten it and try again."
         }
     }
 }

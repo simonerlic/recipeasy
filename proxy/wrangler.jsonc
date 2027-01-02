@@ -4,6 +4,7 @@
   "main": "src/index.ts",
   "compatibility_date": "2026-12-31",
   "compatibility_flags": ["nodejs_compat"],
+  "preview_urls": false,
   "observability": {
     "enabled": true,
     "logs": { "enabled": true, "head_sampling_rate": 1 },
@@ -15,8 +16,7 @@
   "kv_namespaces": [
     {
       "binding": "RATE_LIMITS",
-      // Replace with the ID from: npx wrangler kv namespace create RATE_LIMITS
-      "id": "REPLACE_WITH_RATE_LIMITS_KV_NAMESPACE_ID"
+      "id": "a46ea292282f43f591d01983121a05aa"
     }
   ],
   "ratelimits": [

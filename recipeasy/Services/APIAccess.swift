@@ -2,44 +2,47 @@
 //  APIAccess.swift
 //  recipeasy
 //
-//  Shared subscriber-key lookup and OpenAI key selection.
+//  Routes OpenAI calls for subscribers and BYOK users.
 //
 
 import Foundation
 
-enum APIEnv {
-    enum Keys {
-        static let apiKey = "OPENAI_API_KEY"
+enum OpenAIAuth: Equatable {
+    case apiKey(String)
+    case subscriberProof(String)
+
+    var isAvailable: Bool {
+        switch self {
+        case .apiKey(let key):
+            return !key.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        case .subscriberProof(let proof):
+            return !proof.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        }
     }
 
-    static let apiKey: String = {
-        guard let dict = Bundle.main.infoDictionary,
-              let apiKeyString = dict[Keys.apiKey] as? String else {
-            return ""
+    var usesProxy: Bool {
+        if case .subscriberProof = self {
+            return true
         }
-        if apiKeyString.hasPrefix("$(") {
-            return ""
-        }
-        return apiKeyString
-    }()
+        return false
+    }
 }
 
 enum APIAccess {
-    static func subscriberAPIKey() -> String {
-        APIEnv.apiKey
-    }
+    static let proxyEndpoint = URL(string: "https://recipeasy-proxy.simonerlic.workers.dev/v1/chat/completions")!
+    static let transactionHeader = "X-Recipeasy-Transaction"
+    static let subscriptionProductID = "dev.serlic.recipeasypro"
 
-    /// Picks the OpenAI key used for generation and import.
-    /// Subscribers use the embedded subscriber key. Everyone else uses the BYOK key.
-    static func activeAPIKey(
+    /// Subscribers go through the proxy. Everyone else uses the BYOK key.
+    static func auth(
         isSubscribed: Bool,
         userAPIKey: String,
-        subscriberAPIKey: String = APIEnv.apiKey
-    ) -> String {
+        transactionProof: String?
+    ) -> OpenAIAuth {
         if isSubscribed {
-            return subscriberAPIKey
+            return .subscriberProof(transactionProof ?? "")
         }
-        return userAPIKey.trimmingCharacters(in: .whitespacesAndNewlines)
+        return .apiKey(userAPIKey.trimmingCharacters(in: .whitespacesAndNewlines))
     }
 
     static func needsOpenAISetup(
@@ -49,8 +52,24 @@ enum APIAccess {
     ) -> Bool {
         guard provider == .openai else { return false }
         if isSubscribed {
-            return subscriberAPIKey().isEmpty
+            return false
         }
         return userAPIKey.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+
+    static func makeOpenAIProvider(
+        isSubscribed: Bool,
+        userAPIKey: String,
+        transactionProof: String?,
+        session: URLSession = .shared
+    ) -> OpenAIProvider {
+        OpenAIProvider(
+            auth: auth(
+                isSubscribed: isSubscribed,
+                userAPIKey: userAPIKey,
+                transactionProof: transactionProof
+            ),
+            session: session
+        )
     }
 }

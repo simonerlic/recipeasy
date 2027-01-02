@@ -2,7 +2,7 @@
 
 Cloudflare Worker that keeps the subscriber OpenAI API key off the iOS app. The app sends a StoreKit 2 transaction JWS. This Worker verifies that proof, applies request guardrails, rate limits the subscriber, and forwards the call to OpenAI.
 
-Deployed URL (after someone else deploys it):
+Deployed URL:
 
 `https://recipeasy-proxy.simonerlic.workers.dev/v1/chat/completions`
 
@@ -63,11 +63,7 @@ cd proxy
 npm install
 ```
 
-2. Create the KV namespace and put the returned ID into `wrangler.jsonc` under `kv_namespaces[0].id`:
-
-```sh
-npx wrangler kv namespace create RATE_LIMITS
-```
+2. The KV namespace is already created. `wrangler.jsonc` binds `RATE_LIMITS` to `a46ea292282f43f591d01983121a05aa`. Preview URLs are disabled.
 
 3. Set the OpenAI secret:
 
@@ -99,3 +95,17 @@ npm test
 ```
 
 Tests mock OpenAI and use a generated certificate chain. They do not need Cloudflare credentials.
+
+## Sandbox device check
+
+Xcode StoreKit Testing signs transactions with a local certificate, not Apple Root CA G3. The deployed Worker rejects those proofs. Do not add a production bypass for Xcode-signed tokens.
+
+To verify the success path:
+
+1. Install a development or TestFlight build on a device.
+2. Sign in with a Sandbox Apple ID.
+3. Subscribe to Recipeasy Pro.
+4. Generate a recipe. The app sends `Transaction.jwsRepresentation` in `X-Recipeasy-Transaction`.
+5. Confirm the Worker accepts the Sandbox proof and returns a recipe.
+
+`proxy/test/fixtures/apple-sandbox-transaction.jws` is a real Apple-signed Sandbox transaction from another app. The unit test checks that the Worker verifies that Apple chain, then rejects it because the bundle and product IDs are not Recipeasy.

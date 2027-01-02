@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { verifyTransactionJws } from "../src/jws";
+import { appleSandboxTransactionJws as appleSandboxJws } from "./fixtures/apple-sandbox-transaction";
 import { createTestChain, signJws, validPayload } from "./helpers";
 
 describe("verifyTransactionJws", () => {
@@ -87,5 +88,19 @@ describe("verifyTransactionJws", () => {
       ok: false,
       reason: "not_subscribed",
     });
+  });
+
+  it("verifies a real Apple sandbox JWS chain and rejects the foreign app ids", async () => {
+    const result = await verifyTransactionJws(appleSandboxJws, {
+      nowMs: 1_714_144_500_000,
+    });
+    expect(result).toEqual({ ok: false, reason: "not_subscribed" });
+  });
+
+  it("rejects a locally signed Xcode-style proof against Apple Root CA G3", async () => {
+    const chain = await createTestChain();
+    const jws = await signJws(chain, validPayload({ environment: "Xcode" }));
+    const result = await verifyTransactionJws(jws);
+    expect(result).toEqual({ ok: false, reason: "invalid_proof" });
   });
 });

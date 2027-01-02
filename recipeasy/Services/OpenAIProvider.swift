@@ -8,7 +8,7 @@
 import Foundation
 
 class OpenAIProvider: AIProvider {
-    private let apiKey: String
+    private let auth: OpenAIAuth
     private let session: URLSession
     private let configuration: OpenAIConfiguration
     private let maxRetries: Int
@@ -19,26 +19,42 @@ class OpenAIProvider: AIProvider {
     }
 
     var isAvailable: Bool {
-        !apiKey.isEmpty
+        auth.isAvailable
     }
 
-    init(
+    convenience init(
         apiKey: String,
         session: URLSession = .shared,
         configuration: OpenAIConfiguration = .default,
         maxRetries: Int = 3,
         retryDelayNanoseconds: UInt64 = 1_000_000_000
     ) {
-        self.apiKey = apiKey
+        self.init(
+            auth: .apiKey(apiKey),
+            session: session,
+            configuration: configuration,
+            maxRetries: maxRetries,
+            retryDelayNanoseconds: retryDelayNanoseconds
+        )
+    }
+
+    init(
+        auth: OpenAIAuth,
+        session: URLSession = .shared,
+        configuration: OpenAIConfiguration? = nil,
+        maxRetries: Int = 3,
+        retryDelayNanoseconds: UInt64 = 1_000_000_000
+    ) {
+        self.auth = auth
         self.session = session
-        self.configuration = configuration
+        self.configuration = configuration ?? (auth.usesProxy ? .subscriberProxy : .default)
         self.maxRetries = maxRetries
         self.retryDelayNanoseconds = retryDelayNanoseconds
     }
 
     func generateRecipe(prompt: String) async throws -> Recipe {
-        guard !apiKey.isEmpty else {
-            throw AIProviderError.invalidAPIKey
+        guard auth.isAvailable else {
+            throw unavailableError
         }
 
         var lastError: Error?
@@ -65,11 +81,19 @@ class OpenAIProvider: AIProvider {
         throw lastError ?? AIProviderError.invalidResponse
     }
 
+    private var unavailableError: AIProviderError {
+        if auth.usesProxy {
+            return .subscriptionProofInvalid
+        }
+        return .invalidAPIKey
+    }
+
     private func shouldRetry(_ error: AIProviderError) -> Bool {
         switch error {
         case .quotaExceeded, .serverError, .networkError, .invalidResponse, .decodingError:
             return true
-        case .invalidAPIKey, .apiError, .invalidURL, .unsupportedOnDevice, .unsupportedLanguage:
+        case .invalidAPIKey, .apiError, .invalidURL, .unsupportedOnDevice, .unsupportedLanguage,
+             .subscriptionProofInvalid, .subscriptionInactive, .rateLimited, .requestRejected, .requestTooLarge:
             return false
         }
     }
@@ -81,15 +105,15 @@ class OpenAIProvider: AIProvider {
     }
 
     private func generateRecipeAttempt(prompt: String) async throws -> Recipe {
-        guard !apiKey.isEmpty else {
-            throw AIProviderError.invalidAPIKey
+        guard auth.isAvailable else {
+            throw unavailableError
         }
 
         let request: URLRequest
         do {
             request = try OpenAIRequestBuilder.makeRequest(
                 prompt: prompt,
-                apiKey: apiKey,
+                auth: auth,
                 configuration: configuration
             )
         } catch {
@@ -100,7 +124,11 @@ class OpenAIProvider: AIProvider {
             let (data, response) = try await session.data(for: request)
 
             if let httpResponse = response as? HTTPURLResponse {
-                try OpenAIResponseMapper.validate(statusCode: httpResponse.statusCode, data: data)
+                try OpenAIResponseMapper.validate(
+                    statusCode: httpResponse.statusCode,
+                    data: data,
+                    usesProxy: auth.usesProxy
+                )
             }
 
             let aiResponse = try JSONDecoder().decode(AIResponse.self, from: data)
@@ -120,22 +148,41 @@ class OpenAIProvider: AIProvider {
 }
 
 enum OpenAIResponseMapper {
-    static func validate(statusCode: Int, data: Data) throws {
+    static func validate(statusCode: Int, data: Data, usesProxy: Bool = false) throws {
         switch statusCode {
         case 200...299:
             return
+        case 400:
+            if usesProxy {
+                throw AIProviderError.requestRejected
+            }
+            throw APIErrorFromBody(data)
         case 401:
-            throw AIProviderError.invalidAPIKey
+            throw usesProxy ? AIProviderError.subscriptionProofInvalid : AIProviderError.invalidAPIKey
+        case 402:
+            if usesProxy {
+                throw AIProviderError.subscriptionInactive
+            }
+            throw APIErrorFromBody(data)
+        case 413:
+            if usesProxy {
+                throw AIProviderError.requestTooLarge
+            }
+            throw APIErrorFromBody(data)
         case 429:
-            throw AIProviderError.quotaExceeded
+            throw usesProxy ? AIProviderError.rateLimited : AIProviderError.quotaExceeded
         case 500...599:
             throw AIProviderError.serverError
         default:
-            if let errorResponse = try? JSONDecoder().decode(OpenAIErrorResponse.self, from: data) {
-                throw AIProviderError.apiError(errorResponse.error.message)
-            }
-            throw AIProviderError.invalidResponse
+            throw APIErrorFromBody(data)
         }
+    }
+
+    private static func APIErrorFromBody(_ data: Data) -> AIProviderError {
+        if let errorResponse = try? JSONDecoder().decode(OpenAIErrorResponse.self, from: data) {
+            return .apiError(errorResponse.error.message)
+        }
+        return .invalidResponse
     }
 }
 

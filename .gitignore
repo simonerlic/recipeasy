@@ -1,9 +1,5 @@
-# Secrets - Local overrides only (Secrets.xcconfig is committed with env var references)
-recipeasy/Secrets.local.xcconfig
-
 # Cloudflare Worker proxy
 proxy/node_modules/
 proxy/.wrangler/
 proxy/.dev.vars
 proxy/.dev.vars.*
-
