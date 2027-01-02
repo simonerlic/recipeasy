@@ -64,10 +64,6 @@ struct PDFImportView: View {
                             .background(Color.blue.opacity(0.1))
                             .clipShape(Circle())
                         
-                        Text("Have a recipe in a PDF format that you love? Import it into Recipeasy here.")
-                            .multilineTextAlignment(.center)
-                            .foregroundStyle(.secondary)
-                            .padding(.horizontal)
                     }
                     .padding(.top)
                     
@@ -81,7 +77,7 @@ struct PDFImportView: View {
                             if isLoading {
                                 ProgressView()
                                     .tint(.white)
-                                Text("Generating Recipe...")
+                                Text("Importing...")
                             } else {
                                 Image(systemName: "doc.badge.plus")
                                 Text(selectedPDFURL == nil ? "Select PDF" : "Change PDF")
@@ -106,7 +102,7 @@ struct PDFImportView: View {
             }
             .padding()
         }
-        .navigationTitle("Import from PDF")
+        .navigationTitle(needsSetup ? "Unlock AI" : "Import from PDF")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .navigationBarLeading) {
@@ -141,10 +137,10 @@ struct PDFImportView: View {
                 showingError = true
             }
         }
-        .alert("Import Error", isPresented: $showingError) {
+        .alert("Couldn't import", isPresented: $showingError) {
             Button("OK", role: .cancel) { }
         } message: {
-            Text(error?.localizedDescription ?? "An unknown error occurred")
+            Text(error?.localizedDescription ?? "Something went wrong. Try again.")
         }
         .sheet(isPresented: $showingSubscription) {
             SubscriptionView()

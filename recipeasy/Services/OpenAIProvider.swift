@@ -105,7 +105,7 @@ class OpenAIProvider: AIProvider {
 
             let aiResponse = try JSONDecoder().decode(AIResponse.self, from: data)
             guard let recipeJSON = aiResponse.choices.first?.message.content else {
-                throw AIProviderError.apiError("No recipe generated")
+                throw AIProviderError.apiError("Couldn't make a recipe. Try again.")
             }
 
             return try RecipeJSONParser.parse(recipeJSON)

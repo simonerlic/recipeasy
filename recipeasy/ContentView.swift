@@ -65,7 +65,7 @@ struct ContentView: View {
                     HStack {
                         Image(systemName: "magnifyingglass")
                             .foregroundStyle(.secondary)
-                        TextField("Search recipes...", text: $searchText)
+                        TextField("Search", text: $searchText)
                             .textFieldStyle(.plain)
                         
                         if !searchText.isEmpty {
@@ -95,18 +95,31 @@ struct ContentView: View {
                     }
                     
                     // Recipes
-                    LazyVStack(spacing: 16) {
-                        ForEach(filteredRecipes) { recipe in
-                            NavigationLink(value: recipe.id) {
-                                RecipeCard(recipe: recipe)
+                    if filteredRecipes.isEmpty {
+                        VStack(spacing: 8) {
+                            Text(searchText.isEmpty ? "No recipes yet" : "No matches")
+                                .font(.title3.bold())
+                            if searchText.isEmpty {
+                                Text("Add one with +.")
+                                    .foregroundStyle(.secondary)
                             }
-                            .buttonStyle(PlainButtonStyle())
                         }
+                        .frame(maxWidth: .infinity)
+                        .padding(.top, 48)
+                    } else {
+                        LazyVStack(spacing: 16) {
+                            ForEach(filteredRecipes) { recipe in
+                                NavigationLink(value: recipe.id) {
+                                    RecipeCard(recipe: recipe)
+                                }
+                                .buttonStyle(PlainButtonStyle())
+                            }
+                        }
+                        .padding()
                     }
-                    .padding()
                 }
             }
-            .navigationTitle("My Recipes")
+            .navigationTitle("Recipes")
             .navigationDestination(for: UUID.self) { recipeId in
                 if let recipe = filteredRecipes.first(where: { recipe in recipe.id == recipeId }) {
                     RecipeDetailView(recipe: recipe)
@@ -136,13 +149,13 @@ struct ContentView: View {
                         }
                         Menu {
                             Button(action: { showingImportModal = true }) {
-                                Label("Recipe Website", systemImage: "link")
+                                Label("Website", systemImage: "link")
                             }
                             Button(action: { addRecipeSheet = .pdf }) {
-                                Label("PDF Document", systemImage: "doc.text")
+                                Label("PDF", systemImage: "doc.text")
                             }
                         } label: {
-                            Label("Import from...", systemImage: "square.and.arrow.down")
+                            Label("Import", systemImage: "square.and.arrow.down")
                         }
                     } label: {
                         Image(systemName: "plus")
@@ -191,7 +204,7 @@ struct ContentView: View {
     
     private func categoryButton(_ category: Category?) -> some View {
         Button(action: { selectedCategory = category }) {
-            Text(category?.name ?? "All Recipes")
+            Text(category?.name ?? "All")
                 .padding(.horizontal, 16)
                 .padding(.vertical, 8)
                 .background(

@@ -76,13 +76,13 @@ struct RecipeCard: View {
         .sheet(isPresented: $showingCategorySheet) {
             CategorySelectionSheet(recipe: recipe)
         }
-        .alert("Delete Recipe?", isPresented: $showingDeleteConfirmation) {
+        .alert("Delete recipe?", isPresented: $showingDeleteConfirmation) {
             Button("Cancel", role: .cancel) { }
             Button("Delete", role: .destructive) {
                 deleteRecipe()
             }
         } message: {
-            Text("Are you sure you want to delete this recipe? This action cannot be undone.")
+            Text("This cannot be undone.")
         }
     }
 

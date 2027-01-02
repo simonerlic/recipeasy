@@ -33,15 +33,15 @@ enum AIProviderError: LocalizedError {
         case .apiError(let message):
             return message
         case .invalidAPIKey:
-            return "Invalid API key. Please check your settings."
+            return "That API key didn't work. Check Settings."
         case .quotaExceeded:
-            return "API quota exceeded. Please try again later or check your subscription."
+            return "OpenAI quota is used up. Try later."
         case .serverError:
-            return "AI service error. Please try again later."
+            return "AI service error. Try again later."
         case .unsupportedOnDevice:
-            return "Apple Intelligence is not available on this device. Please select OpenAI in settings."
+            return "Apple Intelligence isn't available. Choose OpenAI in Settings."
         case .unsupportedLanguage:
-            return "The selected language is not supported by Apple Intelligence."
+            return "Apple Intelligence doesn't support this language."
         }
     }
 }
@@ -73,9 +73,9 @@ enum AIProviderType: String, Codable, CaseIterable {
     var description: String {
         switch self {
         case .openai:
-            return "Uses OpenAI's GPT models (requires API key or subscription)"
+            return "Needs an API key or a subscription"
         case .appleIntelligence:
-            return "On-device generation using Apple Intelligence (iOS 26.0+, no API key needed)"
+            return "Runs on this iPhone. No API key."
         }
     }
 }

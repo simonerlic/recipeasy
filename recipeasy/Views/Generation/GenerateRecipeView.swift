@@ -53,7 +53,7 @@ struct GenerateRecipeView: View {
                             showingSettings: $showingSettings,
                             showingSubscription: $showingSubscription
                         )
-                        .navigationTitle("Setup Required")
+                        .navigationTitle("Unlock AI")
                     } else if let recipe = generatedRecipe {
                         recipeResultView(recipe)
                     } else {
@@ -63,7 +63,7 @@ struct GenerateRecipeView: View {
                 }
                 .padding()
             }
-            .navigationTitle("Generate")
+            .navigationTitle(needsSetup ? "Unlock AI" : "New recipe")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .navigationBarLeading) {
@@ -78,10 +78,10 @@ struct GenerateRecipeView: View {
             .sheet(isPresented: $showingSettings) {
                 SettingsView()
             }
-            .alert("Error", isPresented: $showingError) {
+            .alert("Couldn't generate", isPresented: $showingError) {
                 Button("OK", role: .cancel) { }
             } message: {
-                Text(error?.localizedDescription ?? "An unknown error occurred")
+                Text(error?.localizedDescription ?? "Something went wrong. Try again.")
             }
         }
         .task {
@@ -120,7 +120,7 @@ struct GenerateRecipeView: View {
                 .font(.title2)
                 .foregroundStyle(.blue)
             
-            Text("What would you like to cook?")
+            Text("What do you want to cook?")
                 .font(.headline)
             
             Spacer()
@@ -128,7 +128,7 @@ struct GenerateRecipeView: View {
     }
     
     private var promptInput: some View {
-        TextField("Describe your ideal recipe...", text: $prompt, axis: .vertical)
+        TextField("A dish, ingredients, or a craving", text: $prompt, axis: .vertical)
             .lineLimit(1...6)
             .disabled(isGenerating)
     }
@@ -142,7 +142,7 @@ struct GenerateRecipeView: View {
             HStack {
                 Image(systemName: "chevron.right")
                     .rotationEffect(.degrees(showPreferences ? 90 : 0))
-                Text(showPreferences ? "Hide options" : "Show options")
+                Text("Options")
                 Spacer()
             }
             .foregroundStyle(.primary)
@@ -227,7 +227,7 @@ struct GenerateRecipeView: View {
     
     private var quickSuggestionsView: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("Quick Suggestions")
+            Text("Ideas")
                 .font(.subheadline)
                 .foregroundStyle(.secondary)
             
@@ -272,7 +272,7 @@ struct GenerateRecipeView: View {
                 HStack {
                     ProgressView()
                         .tint(.white)
-                    Text("Generating recipe...")
+                    Text("Generating...")
                         .font(.headline)
                 }
                 .frame(maxWidth: .infinity)
@@ -281,7 +281,7 @@ struct GenerateRecipeView: View {
                 .foregroundStyle(.white)
                 .clipShape(RoundedRectangle(cornerRadius: 12))
             } else {
-                Label("Generate Recipe", systemImage: "wand.and.stars")
+                Label("Generate", systemImage: "wand.and.stars")
                     .font(.headline)
                     .frame(maxWidth: .infinity)
                     .padding()
@@ -302,7 +302,7 @@ private func recipeResultView(_ recipe: Recipe) -> some View {
             .foregroundStyle(.green)
             .padding()
         
-        Text("Recipe Generated!")
+        Text("Ready to save")
             .font(.title.bold())
         
         VStack(alignment: .leading, spacing: 16) {
@@ -352,7 +352,7 @@ private func recipeResultView(_ recipe: Recipe) -> some View {
             }
         }
         Spacer()
-        Text("AI generated recipes may include mistakes, use common sense when recreating these recipes.")
+        Text("AI recipes can be wrong. Check them before you cook.")
             .font(.footnote)
             .foregroundStyle(.secondary)
             .multilineTextAlignment(.center)
@@ -386,9 +386,9 @@ private func generateRecipe() {
                 guard provider.isAvailable else {
                     let errorMessage: String
                     if providerType == .appleIntelligence {
-                        errorMessage = "Apple Intelligence is not available on this device. Please select OpenAI in Settings."
+                        errorMessage = "Apple Intelligence isn't available. Choose OpenAI in Settings."
                     } else {
-                        errorMessage = "OpenAI API key is missing. Please add it in Settings or subscribe."
+                        errorMessage = "Add an API key in Settings, or subscribe."
                     }
                     throw AIProviderError.apiError(errorMessage)
                 }

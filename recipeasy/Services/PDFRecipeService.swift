@@ -81,7 +81,7 @@ enum ImportError: LocalizedError {
     var errorDescription: String? {
         switch self {
         case .invalidPDF:
-            return "Unable to read PDF file. Please make sure it's a valid PDF document."
+            return "Couldn't read that PDF."
         }
     }
 }

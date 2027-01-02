@@ -33,7 +33,9 @@ class SubscriptionService: ObservableObject {
     }
     
     init() {
-        UserAPIKeyStore.migrateLegacyDefaultsIfNeeded()
+        if !ProcessInfo.processInfo.arguments.contains("-UITestResetAPIKey") {
+            UserAPIKeyStore.migrateLegacyDefaultsIfNeeded()
+        }
         self.apiKey = KeychainAPIKeyStore.read()
         
         transactionListener = listenForTransactions()

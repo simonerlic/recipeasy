@@ -73,7 +73,7 @@
       "id" : "A50306CC",
       "localizations" : [
         {
-          "description" : "Genrate, import, and save unlimited recipes",
+          "description" : "Unlimited recipes",
           "displayName" : "Recipeasy Pro",
           "locale" : "en_US"
         }
@@ -110,7 +110,7 @@
           },
           "localizations" : [
             {
-              "description" : "Generate unlimited recipes",
+              "description" : "Unlimited recipes",
               "displayName" : "Recipeasy Pro",
               "locale" : "en_US"
             }
